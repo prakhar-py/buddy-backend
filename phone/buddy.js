@@ -14,6 +14,26 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
   const key='buddy.v1.'+session
   const saved=store && await store.getItem(key)
   const state=saved?JSON.parse(saved):{brain:{facts:{}},chips:[],turns:[],uploaded:[]}
+  // Earlier installs have timing records but no messages. Keep existing facts and chips.
+  state.messages=Object.freeze((state.messages||[]).map(row=>Object.freeze(row)))
+  const history=()=>state.messages
+  const listeners=new Set()
+  function subscribeHistory(notify){
+    listeners.add(notify)
+    return ()=>listeners.delete(notify)
+  }
+  function append(request_id,role,text,language){
+    const row=Object.freeze({id:request_id+'-'+role,request_id,role,text,language,created_at:Date.now()})
+    state.messages=Object.freeze([...state.messages,row])
+    for(const notify of listeners)notify()
+  }
+  // Complete turns in send order, even if a local follow-up would finish first.
+  let queue=Promise.resolve()
+  function enqueue(task){
+    const result=queue.then(task)
+    queue=result.catch(()=>{})
+    return result
+  }
   let pending=null, online=true
   let writes=Promise.resolve()
   async function save(){
@@ -56,9 +76,10 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
   }
   async function finish(res,start,request_id,lang){
     const elapsed=Date.now()-start
+    if(!res.sensitive && res.reply)append(request_id,'assistant',res.reply,lang)
     state.turns.push({request_id,language:lang,route:res.route,answer_ready_ms:elapsed,first_audio_ms:null})
     await save()
-    return {...res,request_id,answer_ready_ms:elapsed}
+    return {...res,request_id,answer_ready_ms:elapsed,messages:history()}
   }
   async function speakTurn(text,lang='en',{allowReasoning=false,shareTrip=false,endedAt=Date.now()}={}){
     const rid=id()
@@ -66,6 +87,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     const short=text.trim().toLowerCase().replace(/[.!?।]+$/,'')
     if(pending&&Date.now()-pending.created<90000 && /^(yes|yes please|ok|okay|haan|han|haan ji|हाँ|हां|no|nope|nahi|नहीं)$/.test(short)){
       const yes=!/^(no|nope|nahi|नहीं)$/.test(short)
+      append(rid,'user',text,lang)
       const result=await confirmAction(yes)
       const reply=yes?{en:'Ready to review on the phone.',hi:'फ़ोन पर जाँच लें।',hinglish:'Phone par check kar lo.'}:
         {en:'Cancelled.',hi:'रद्द कर दिया।',hinglish:'Cancel kar diya.'}
@@ -73,6 +95,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     }
     pending=null
     const r=decide(text,lang,state.brain)
+    if(!r.sensitive)append(rid,'user',text,lang)
     const res={...r,route:'phone'}
     if(r.chip&&!r.sensitive) res.chip=attach(r.chip)
     if(r.intent==='shopping_start')res.reasons=copy(state.chips.filter(c=>['trip','shopping_item'].includes(c.kind)).slice(-4))
@@ -121,13 +144,14 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     if(data.chip){attach(data.chip);await save()}
     return data
   }
-  async function product(request,start,rid){
+  async function product(request,start,rid,label){
     pending=null
     const {data,meta}=await request()
+    append(rid,'user',label,'en')
     if(data.action)pending={...data.action,created:Date.now()}
     // Neither a camera image nor a merchant title becomes an instruction.
     if(data.product?.title)attach({kind:'product',date:isoDay(),title:data.product.title,
-      details:{price_paise:data.product.price_paise,sku:data.product.sku,source:data.source}})
+      details:{price_paise:data.product.price_paise,price_display:data.product.price_display,currency:'INR',sku:data.product.sku,source:data.source}})
     return finish({...data,meta,reply:data.message,route:meta.provider||'server'},start,rid,'en')
   }
   function fileBody(uri){
@@ -149,11 +173,11 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     if(!publicCrop)throw Error('Review and approve a product-only crop first')
     const rid=id(),form=fileBody(uri)
     form.append('allow_cloud','true');form.append('lens',String(lens));form.append('session_id',session);form.append('request_id',rid)
-    return product(()=>api('shopping/scan',form,26000,true),Date.now(),rid)
+    return enqueue(()=>product(()=>api('shopping/scan',form,26000,true),Date.now(),rid,'Scan product'))
   }
   function compare(item,offers=[]){
     const rid=id()
-    return product(()=>api('shopping/compare',{product:item,offers,request_id:rid}),Date.now(),rid)
+    return enqueue(()=>product(()=>api('shopping/compare',{product:item,offers,request_id:rid}),Date.now(),rid,'Compare prices'))
   }
   async function readPoster(uri){
     pending=null
@@ -180,7 +204,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
       entry.first_audio_ms=Math.round(elapsedMs);await save()
     }
   }
-  return {turn:speakTurn,calendar:view,confirm:confirmAction,report,transcribe,readPoster,observation,scan,compare,sync,
+  return {turn:(...args)=>enqueue(()=>speakTurn(...args)),history,subscribeHistory,calendar:view,confirm:confirmAction,report,transcribe,readPoster,observation,scan,compare,sync,
     markFirstAudio,localLog:()=>copy(state.turns),setOnline:value=>{online=!!value},
     usage:async()=>(await api('usage?session_id='+encodeURIComponent(session))).data}
 }

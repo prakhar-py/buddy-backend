@@ -1,16 +1,17 @@
 import os
-import re
 from typing import Literal
 
 from fastapi import (
     APIRouter,
     HTTPException,
+    Query,
 )
 from pydantic import Field
 
+from backend import inr
 from backend.api.common import ID, TIME, Base, Lang, guard, ok
 from backend.integrations import groq, shortcuts, weather
-from backend.storage import actions, database, memory
+from backend.storage import actions, chat, database, memory
 from backend.storage import usage as ledger
 
 router = APIRouter()
@@ -79,7 +80,6 @@ class Turn(Base):
 @router.post("/turn")
 @router.post("/llm/process", include_in_schema=False)
 async def turn(x: Turn):
-    sid, rid = x.session_id, x.request_id
     text = x.text or x.input.get("text", "")
     if not isinstance(text, str) or len(text) > 1000:
         raise HTTPException(422, "Invalid utterance.")
@@ -92,6 +92,35 @@ async def turn(x: Turn):
             }
         )
     guard(text)
+    if inr.has_unmarked_code(text):
+        raise HTTPException(422, "Keep numeric codes on the phone.")
+    result = await respond_to_turn(x, text)
+    data = result["data"]
+    # A structured intent can arrive with no transcript, e.g. phone weather requests.
+    label = {
+        "shopping_start": "Start shopping mode",
+        "shopping_stop": "Stop shopping mode",
+        "reminder": f"Daily reminder {x.time or ''}".strip(),
+        "weather": f"Weather in {x.city}",
+        "recall": "Recall a memory",
+    }.get(x.intent, x.intent)
+    chat.append(
+        x.session_id, x.request_id, text.strip() or label, data["message"], x.language
+    )
+    return result
+
+
+@router.get("/history")
+def history(
+    session_id: ID = "main",
+    limit: int = Query(100, ge=1, le=500),
+    before: int | None = Query(None, ge=1, le=9223372036854775807),
+):
+    return ok(chat.messages(session_id, limit, before))
+
+
+async def respond_to_turn(x: Turn, text: str):
+    sid, rid = x.session_id, x.request_id
     if x.intent == "shopping_start":
         return ok(shopping_reply(sid, x.language))
     if x.intent == "shopping_stop":
@@ -133,10 +162,8 @@ async def turn(x: Turn):
         return ok(dict(type="weather", **data), **meta)
     if not text:
         raise HTTPException(422, "Supply public question text.")
-    guard(text)
-    if re.search(r"(?<!\d)\d{4,8}(?!\d)", text):
-        raise HTTPException(422, "Keep numeric codes on the phone.")
     ctx = {
+        "history": chat.context(sid),
         "language": x.language,
         "today": str(database.clock().date()),
         "timezone": "Asia/Kolkata",
@@ -154,8 +181,17 @@ async def turn(x: Turn):
     if intent == "shopping_start":
         return ok(shopping_reply(sid, x.language), **meta)
     if intent == "recall":
+        if ctx["history"]:
+            return ok(dict(type="answer", message=plan["message"]), **meta)
         return ok(
-            dict(type="clarification", message="Check phone memory for this fact."),
+            dict(
+                type="answer",
+                message={
+                    "en": "I don’t know.",
+                    "hi": "मुझे नहीं पता।",
+                    "hinglish": "Mujhe nahi pata.",
+                }[x.language],
+            ),
             **meta,
         )
     if intent == "remember":

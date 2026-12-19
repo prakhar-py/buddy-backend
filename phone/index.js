@@ -16,7 +16,7 @@ async function connectBuddy({Speech,Linking,voices={},...options}) {
         client.markFirstAudio(result.request_id,Date.now()-endedAt).catch(()=>{})
       }
     }
-    Speech.speak(result.reply,config)
+    Speech.speak(spokenPrices(result.reply,language),config)
     return true
   }
   // Called only after explicit confirmation, e.g. result of confirm(true) or a fresh "yes".
@@ -38,4 +38,22 @@ async function connectBuddy({Speech,Linking,voices={},...options}) {
   }
   return {...client,speak,open}
 }
-module.exports={connectBuddy,createBuddy}
+// Read rupees explicitly even if iOS has another region selected.
+function spokenPrices(text,language){
+  return text.replace(/₹\s*([0-9][0-9,]*[0-9]|[0-9])(?:\.([0-9]{1,2}))?/g,(_,whole,decimal)=>{
+    const amount=whole.replace(/,/g,'')
+    const paise=Number((decimal||'').padEnd(2,'0'))
+    const unit=language==='hi'?' रुपये':language==='hinglish'?' rupaye':amount==='1'?' rupee':' rupees'
+    return amount+unit+(paise?' '+paise+(language==='hi'?' पैसे':' paise'):'')
+  })
+}
+
+const empty=Object.freeze([])
+const emptyHistory=()=>empty
+const noSubscription=()=>()=>{}
+// Only load React when a screen uses the hook. The plain JS client also runs in Node.
+function useBuddyMessages(buddy){
+  const {useSyncExternalStore}=require('react')
+  return useSyncExternalStore(buddy?.subscribeHistory||noSubscription,buddy?.history||emptyHistory,emptyHistory)
+}
+module.exports={connectBuddy,createBuddy,useBuddyMessages}

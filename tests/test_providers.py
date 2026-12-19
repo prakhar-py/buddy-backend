@@ -72,6 +72,25 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(p.ProviderError):
             await p.answer("Indoor ideas?", {"language": "en"})
 
+    async def test_context_attached_to_both_models(self):
+        previous = [
+            {"role": "user", "content": "Goa trip"},
+            {"role": "assistant", "content": "What dates?"},
+        ]
+        ctx = {"language": "en", "history": previous}
+        self.completion(self.plan)
+        await p.plan("Tomorrow", ctx)
+        self.assertEqual(
+            self.post.await_args.kwargs["json"]["messages"][1:-1], previous
+        )
+        self.reply(
+            {"choices": [{"finish_reason": "stop", "message": {"content": "Goa."}}]}
+        )
+        await p.answer("Where?", ctx)
+        self.assertEqual(
+            self.post.await_args.kwargs["json"]["messages"][1:-1], previous
+        )
+
     async def test_plan(self):
         self.completion(self.plan)
         answer, meta = await p.plan(
@@ -114,7 +133,8 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             "price_paise": 249900,
             "sku": "CODE-01",
         }
-        self.completion(product)
+        label = {k: v for k, v in product.items() if k != "price_paise"}
+        self.completion({**label, "price_text": "₹2,499"})
         parsed, meta = await p.read_product(b"\xff\xd8\xffdummy")
         self.assertEqual(parsed, product)
         body = self.post.await_args.kwargs["json"]
@@ -122,10 +142,46 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(meta["cost_usd"], 0.00048)
         uri = body["messages"][1]["content"][1]["image_url"]["url"]
         self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
-        for price in (-1, True, "499"):
-            self.completion({**product, "price_paise": price})
+        fields = body["response_format"]["json_schema"]["schema"]["properties"]
+        self.assertIn("price_text", fields)
+        self.assertNotIn("price_paise", fields)
+        for raw, expected in [
+            ("6999rs", 699900),
+            ("₹6,999", 699900),
+            ("₹69.99", 6999),
+            ("$69.99", 0),
+            ("", 0),
+        ]:
+            self.completion({**label, "price_text": raw})
+            parsed, _ = await p.read_product(b"\xff\xd8\xffdummy")
+            self.assertEqual(parsed["price_paise"], expected)
+        for price in (-1, True, 6999):
+            self.completion({**label, "price_text": price})
             with self.assertRaises(p.ProviderError):
                 await p.read_product(b"\x89PNG\r\n\x1a\ndummy")
+
+    async def test_india_context_and_foreign_currency_guard(self):
+        for language in ("en", "hi", "hinglish"):
+            self.reply(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"content": "It costs $69.99."},
+                        }
+                    ]
+                }
+            )
+            reply, _ = await p.answer("How much?", {"language": language})
+            self.assertNotIn("69.99", reply["message"])
+            self.assertNotIn("$", reply["message"])
+            self.assertIn(
+                "INR", self.post.await_args.kwargs["json"]["messages"][0]["content"]
+            )
+        self.completion({**self.plan, "message": "It costs 69.99 USD."})
+        plan, _ = await p.plan("How much?", {"language": "en"})
+        self.assertEqual(plan["intent"], "clarify")
+        self.assertIn("rupees", plan["message"])
 
     async def test_no_request_if_missing_key_or_invalid_media(self):
         self.config.clear()

@@ -148,6 +148,73 @@ class APITests(TestCase):
         model.assert_awaited_once()
         self.assertEqual(self.call("/usage")["known_inr"], 0.009)
 
+    def test_chat_history_follows_the_session(self):
+        reply = {"intent": "answer", "message": "Pack a light jacket."}
+        direct = self.start(patch.object(groq, "answer", return_value=(reply, META)))
+        query = {
+            "intent": "answer",
+            "text": "I am going to Goa next week.",
+            "session_id": "alice",
+        }
+        self.call("/turn", query)
+        self.call("/turn", {**query, "text": "What should I take there?"})
+        previous = direct.await_args.args[1]["history"]
+        self.assertEqual(
+            previous,
+            [
+                {"role": "user", "content": query["text"]},
+                {"role": "assistant", "content": reply["message"]},
+            ],
+        )
+        planner = self.start(
+            patch.object(
+                groq,
+                "plan",
+                return_value=({"intent": "recall", "message": "Goa."}, META),
+            )
+        )
+        recall = self.call(
+            "/llm/process",
+            {"session_id": "alice", "input": {"text": "Where am I going?"}},
+        )
+        self.assertEqual(recall["message"], "Goa.")
+        self.assertEqual(len(planner.await_args.args[1]["history"]), 4)
+        history = self.call("/history", params={"session_id": "alice"})
+        self.assertEqual([row["role"] for row in history], ["user", "assistant"] * 3)
+        self.assertEqual(history[0]["text"], query["text"])
+        self.assertEqual(len({row["id"] for row in history}), 6)
+        self.assertEqual(
+            self.call("/history", params={"session_id": "alice", "limit": 1}),
+            history[-2:],
+        )
+        self.assertEqual(
+            self.call(
+                "/history", params={"session_id": "alice", "before": history[-1]["seq"]}
+            ),
+            history[:4],
+        )
+        self.assertEqual(self.call("/history", params={"session_id": "other"}), [])
+        self.call("/turn", {**query, "session_id": "other"})
+        self.assertEqual(direct.await_args.args[1]["history"], [])
+        self.call("/turn", {**query, "text": "OTP 5678"}, status=422)
+        self.assertEqual(self.call("/history", params={"session_id": "alice"}), history)
+
+    def test_price_followup_uses_server_amount(self):
+        self.call("/shopping/compare", {"product": {**PRODUCT, "price_paise": 699900}})
+        model = self.start(
+            patch.object(
+                groq,
+                "answer",
+                return_value=({"intent": "answer", "message": "₹6,999."}, META),
+            )
+        )
+        self.call("/turn", {"intent": "answer", "text": "Is ₹6999 a good deal?"})
+        self.assertIn("₹6,999", model.await_args.args[1]["history"][1]["content"])
+        self.call("/turn", {"intent": "answer", "text": "Is 6999rs a good deal?"})
+        self.call(
+            "/turn", {"intent": "answer", "text": "₹6999 and code 4567"}, status=422
+        )
+
     def test_spoken_answers_do_not_trigger_the_planner(self):
         reply = {"intent": "answer", "message": "Try an indoor museum."}
         direct = self.start(patch.object(groq, "answer", return_value=(reply, META)))
@@ -178,6 +245,7 @@ class APITests(TestCase):
         )
         self.assertEqual(result["type"], "observation")
         self.assertEqual(self.call("/activity"), [])
+        self.assertEqual(self.call("/history"), [])
         self.assertEqual(self.call("/usage")["cloud_calls"], 0)
 
     def test_manual_compare_and_handoff(self):
@@ -226,6 +294,33 @@ class APITests(TestCase):
         self.assertEqual(approved["handoff"]["shortcut_name"], "Buddy Daily")
         self.assertNotIn("Parent", approved["handoff"]["url"])
         self.assertEqual(self.call("/calendar"), [])
+
+    def test_store_price_display_and_offer_currency(self):
+        sale = self.call(
+            "/shopping/compare",
+            {"product": {**PRODUCT, "price_paise": 699900}, "offers": OFFERS},
+        )
+        self.assertEqual(sale["product"]["currency"], "INR")
+        self.assertEqual(sale["product"]["price_display"], "₹6,999")
+        self.assertIn("₹6,999", sale["message"])
+        self.assertEqual(sale["best"]["price_display"], "₹3,500")
+        self.assertEqual(sale["savings_display"], "₹3,499")
+        self.assertEqual(sale["action"]["preview"]["currency"], "INR")
+        self.call(
+            "/shopping/compare", {"product": {**PRODUCT, "currency": "USD"}}, status=422
+        )
+
+    def test_unreadable_price_cannot_produce_an_action(self):
+        self.start(patch.object(images, "jpeg", return_value=b"placeholder"))
+        self.start(
+            patch.object(
+                groq, "read_product", return_value=({**PRODUCT, "price_paise": 0}, META)
+            )
+        )
+        data = self.call("/shopping/scan", files=FILE, data={"allow_cloud": "true"})
+        self.assertEqual(data["type"], "clarification")
+        self.assertIsNone(data["action"])
+        self.assertIsNone(data["product"]["price_display"])
 
     def test_cloud_scan_consent_and_usage(self):
         self.start(patch.object(images, "jpeg", return_value=b"placeholder"))

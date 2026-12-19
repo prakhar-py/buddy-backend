@@ -47,6 +47,10 @@ def init():
           latency_ms INTEGER, cost_usd REAL, fx REAL);
         CREATE INDEX IF NOT EXISTS billing ON calls(session,at);
         CREATE TABLE IF NOT EXISTS reviews(session TEXT,id TEXT PRIMARY KEY,body TEXT,state TEXT,at TEXT);
+        CREATE TABLE IF NOT EXISTS chat_turns(
+          seq INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT NOT NULL, request_id TEXT NOT NULL,
+          at TEXT NOT NULL, language TEXT NOT NULL, user_text TEXT NOT NULL, assistant_text TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS chat_session_order ON chat_turns(session,seq);
         CREATE TABLE IF NOT EXISTS activity(session TEXT, at TEXT, operation TEXT, ref TEXT);
         """)
 

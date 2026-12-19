@@ -13,7 +13,7 @@ TRIP = dict(
     changed="2026-12-19T12:00:00+05:30",
     source="user",
 )
-PRODUCT = dict(title="Runner", brand="Puma", sku="123456-01", price_paise=499900)
+PRODUCT = dict(title="Runner", brand="Puma", sku="123456-01", price_paise=699900)
 OFFER = dict(
     title="Puma Runner",
     sku="123456-01",
@@ -92,7 +92,7 @@ ENDPOINTS = {
     ),
     "POST /turn": (
         "Conversation",
-        "Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review.",
+        "Reuse session_id to continue the conversation. The server saves both messages. Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review.",
         {
             "type": "shopping",
             "message": "Shopping mode is on.",
@@ -137,11 +137,19 @@ ENDPOINTS = {
     ),
     "POST /shopping/scan": (
         "Shopping",
-        "Upload a product label with allow_cloud=true. Groq reads the SKU and price. Check capabilities.lens before enabling Lens. Check warnings and confirm the price.",
+        "Upload a product label with allow_cloud=true. Groq copies the SKU and printed price. Read product.price_display directly, e.g. ₹6,999. All prices use INR. An unreadable price returns a clarification. Check capabilities.lens before enabling Lens. Check warnings and confirm the price.",
         {
             "type": "clarification",
-            "product": {"title": "", "brand": "", "sku": "", "price_paise": 0},
-            "message": "No clear product. Crop the style code and price or enter them manually.",
+            "currency": "INR",
+            "product": {
+                "title": "Runner",
+                "brand": "Puma",
+                "sku": "",
+                "price_paise": 0,
+                "price_display": None,
+                "currency": "INR",
+            },
+            "message": "I couldn’t read a clear rupee price. Scan the price tag again or enter the price in rupees.",
             "action": None,
             "warnings": [],
         },
@@ -151,10 +159,12 @@ ENDPOINTS = {
         "Match the product SKU against the provided listings or the server catalogue. Use integer paise. Only a positive saving on a matching listing can produce a proposed action.",
         {
             "type": "comparison",
-            "product": PRODUCT,
+            "currency": "INR",
+            "product": {**PRODUCT, "price_display": "₹6,999", "currency": "INR"},
             "source": "catalogue",
             "best": None,
             "savings_paise": 0,
+            "savings_display": "₹0",
             "action": None,
             "offers": [],
             "search_links": [
@@ -168,7 +178,7 @@ ENDPOINTS = {
                 },
             ],
             "reasons": [],
-            "message": "No available exact style-code match found. Check the label or open a store search.",
+            "message": "Store price is ₹6,999. No available exact style-code match found. Check the label or open a store search.",
         },
     ),
     "POST /actions/{action_id}": (
@@ -186,6 +196,30 @@ ENDPOINTS = {
         "Review",
         "Accept or reject a proposed merge. Stale versions return 409.",
         {"id": "example", "status": "rejected"},
+    ),
+    "GET /history": (
+        "Conversation",
+        "Read both sides of chat for this session, oldest first. Limit counts complete turns. Pass the first seq as before for an older page. Keep a stable session_id. Local-only turns stay on the phone.",
+        [
+            {
+                "id": "12-user",
+                "seq": 12,
+                "request_id": "turn12",
+                "role": "user",
+                "text": "Start shopping mode",
+                "language": "en",
+                "created_at": TRIP["changed"],
+            },
+            {
+                "id": "12-assistant",
+                "seq": 12,
+                "request_id": "turn12",
+                "role": "assistant",
+                "text": "Shopping mode is on.",
+                "language": "en",
+                "created_at": TRIP["changed"],
+            },
+        ],
     ),
     "GET /activity": (
         "Logs",

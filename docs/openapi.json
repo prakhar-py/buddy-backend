@@ -337,7 +337,150 @@
         "tags": [
           "Conversation"
         ],
-        "description": "Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review."
+        "description": "Reuse session_id to continue the conversation. The server saves both messages. Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review."
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_api_v1_history_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+              "default": "main",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read data and meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": "12-user",
+                      "seq": 12,
+                      "request_id": "turn12",
+                      "role": "user",
+                      "text": "Start shopping mode",
+                      "language": "en",
+                      "created_at": "2026-12-19T12:00:00+05:30"
+                    },
+                    {
+                      "id": "12-assistant",
+                      "seq": 12,
+                      "request_id": "turn12",
+                      "role": "assistant",
+                      "text": "Shopping mode is on.",
+                      "language": "en",
+                      "created_at": "2026-12-19T12:00:00+05:30"
+                    }
+                  ],
+                  "meta": {}
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check request fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Conversation"
+        ],
+        "description": "Read both sides of chat for this session, oldest first. Limit counts complete turns. Pass the first seq as before for an older page. Keep a stable session_id. Local-only turns stay on the phone."
       }
     },
     "/api/v1/actions/{action_id}": {
@@ -1817,7 +1960,7 @@
                       "title": "Runner",
                       "brand": "Puma",
                       "sku": "123456-01",
-                      "price_paise": 499900
+                      "price_paise": 699900
                     },
                     "offers": [
                       {
@@ -1864,15 +2007,19 @@
                   "success": true,
                   "data": {
                     "type": "comparison",
+                    "currency": "INR",
                     "product": {
                       "title": "Runner",
                       "brand": "Puma",
                       "sku": "123456-01",
-                      "price_paise": 499900
+                      "price_paise": 699900,
+                      "price_display": "₹6,999",
+                      "currency": "INR"
                     },
                     "source": "catalogue",
                     "best": null,
                     "savings_paise": 0,
+                    "savings_display": "₹0",
                     "action": null,
                     "offers": [],
                     "search_links": [
@@ -1886,7 +2033,7 @@
                       }
                     ],
                     "reasons": [],
-                    "message": "No available exact style-code match found. Check the label or open a store search."
+                    "message": "Store price is ₹6,999. No available exact style-code match found. Check the label or open a store search."
                   },
                   "meta": {}
                 }
@@ -2011,13 +2158,16 @@
                   "success": true,
                   "data": {
                     "type": "clarification",
+                    "currency": "INR",
                     "product": {
-                      "title": "",
-                      "brand": "",
+                      "title": "Runner",
+                      "brand": "Puma",
                       "sku": "",
-                      "price_paise": 0
+                      "price_paise": 0,
+                      "price_display": null,
+                      "currency": "INR"
                     },
-                    "message": "No clear product. Crop the style code and price or enter them manually.",
+                    "message": "I couldn’t read a clear rupee price. Scan the price tag again or enter the price in rupees.",
                     "action": null,
                     "warnings": []
                   },
@@ -2166,7 +2316,7 @@
         "tags": [
           "Shopping"
         ],
-        "description": "Upload a product label with allow_cloud=true. Groq reads the SKU and price. Check capabilities.lens before enabling Lens. Check warnings and confirm the price."
+        "description": "Upload a product label with allow_cloud=true. Groq copies the SKU and printed price. Read product.price_display directly, e.g. ₹6,999. All prices use INR. An unreadable price returns a clarification. Check capabilities.lens before enabling Lens. Check warnings and confirm the price."
       }
     },
     "/api/v1/audit": {
@@ -2663,7 +2813,6 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -2678,7 +2827,6 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "session_id": {
@@ -2715,7 +2863,6 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "session_id": {
@@ -2777,7 +2924,6 @@
             "title": "Date"
           },
           "details": {
-            "additionalProperties": true,
             "type": "object",
             "title": "Details"
           },
@@ -2828,7 +2974,6 @@
           },
           "offers": {
             "items": {
-              "additionalProperties": true,
               "type": "object"
             },
             "type": "array",
@@ -2890,6 +3035,12 @@
       },
       "Product": {
         "properties": {
+          "currency": {
+            "type": "string",
+            "const": "INR",
+            "title": "Currency",
+            "default": "INR"
+          },
           "title": {
             "type": "string",
             "maxLength": 240,
@@ -2913,6 +3064,7 @@
             "maximum": 1000000000.0,
             "minimum": 0.0,
             "title": "Price Paise",
+            "description": "Integer paise. For ₹6,999 use 699900. Zero means unknown.",
             "default": 0
           }
         },
@@ -3009,12 +3161,10 @@
             "title": "Time"
           },
           "input": {
-            "additionalProperties": true,
             "type": "object",
             "title": "Input"
           },
           "context": {
-            "additionalProperties": true,
             "type": "object",
             "title": "Context"
           },
@@ -3066,13 +3216,6 @@
           "type": {
             "type": "string",
             "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
           }
         },
         "type": "object",

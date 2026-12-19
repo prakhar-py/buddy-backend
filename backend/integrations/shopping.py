@@ -2,10 +2,11 @@
 
 import os
 import re
-from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, quote_plus, unquote, urlsplit, urlunsplit
 
 import httpx
+
+from backend import inr
 
 
 class ShoppingError(Exception):
@@ -92,22 +93,19 @@ def _lens_paise(price):
         return None
     currency = str(price.get("currency") or "").strip().upper()
     shown = str(price.get("value") or "").strip()
-    marker = re.match(r"^(₹|INR|RS\.?)\s*(?=\d)", shown, re.I)
-    if currency and currency not in _CURRENCIES or not currency and not marker:
+    if currency and currency not in _CURRENCIES:
         return None
-    if marker:
-        shown = shown[marker.end() :]
-    # Drop ranges and malformed amounts rather than quoting an ambiguous price.
-    if shown and not re.fullmatch(r"[\d,]+(?:\.\d{1,2})?\s*\*?", shown):
-        return None
-    raw = str(price.get("extracted_value", shown.rstrip("*").strip())).replace(",", "")
-    if not re.fullmatch(r"\d{1,8}(?:\.\d{1,2})?", raw):
-        return None
-    try:
-        amount = int(Decimal(raw) * 100)
-    except InvalidOperation:
-        return None
-    return amount if _money(amount) else None
+    # Never substitute a conflicting numeric field for the actual listing.
+    if shown:
+        amount = inr.parse_price(shown, assume_inr=bool(currency))
+        if "extracted_value" in price and amount != inr.parse_price(
+            str(price["extracted_value"])
+        ):
+            return None
+        return amount or None
+    if currency:
+        return inr.parse_price(str(price.get("extracted_value", ""))) or None
+    return None
 
 
 def _offer(row):
@@ -124,7 +122,7 @@ def _offer(row):
     if not _money(price) or not isinstance(row.get("title"), str):
         return None
     title = " ".join(row["title"].split())[:240]
-    if not title:
+    if not title or inr.foreign_money(title):
         return None
     stock = row.get("in_stock")
     if stock is not None and type(stock) is not bool:
@@ -137,7 +135,7 @@ def _offer(row):
         "url": url,
         "title": title,
         "sku": sku,
-        "price_paise": price,
+        **inr.price_fields(price),
         "in_stock": stock,
     }
 
@@ -165,10 +163,6 @@ def _match(product, offer):
     return "similar"
 
 
-def _rupees(paise):
-    return "₹" + f"{paise / 100:,.2f}".removesuffix(".00")
-
-
 def compare(product: dict, offers: list[dict]) -> dict:
     """Use same-style prices only, excluding sold-out listings from the recommendation."""
     valid = []
@@ -187,16 +181,22 @@ def compare(product: dict, offers: list[dict]) -> dict:
     if best is None:
         message = "No available exact style-code match found. Check the label or open a store search."
     else:
-        message = f"Lowest matching listing found: {best['merchant']} at {_rupees(best['price_paise'])}."
+        message = f"Lowest matching listing found: {best['merchant']} at {inr.display(best['price_paise'])}."
         if _money(store):
             savings = max(0, store - best["price_paise"])
             message += (
-                f" Potential savings of {_rupees(savings)}."
+                f" Potential savings of {inr.display(savings)}."
                 if savings
                 else " The store price is as good or better."
             )
         message += " Check size, stock and delivery costs."
-    return {"offers": valid, "best": best, "savings_paise": savings, "message": message}
+    return {
+        "offers": valid,
+        "best": best,
+        "savings_paise": savings,
+        "savings_display": inr.display(savings),
+        "message": message,
+    }
 
 
 def _key():

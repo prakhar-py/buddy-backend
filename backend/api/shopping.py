@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from typing import Literal
 
 from fastapi import (
     APIRouter,
@@ -11,20 +12,27 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 
-from backend import config, images
+from backend import config, images, inr
 from backend.api.common import Base, guard, ok
 from backend.integrations import groq, shopping
-from backend.storage import actions, database, memory
+from backend.storage import actions, chat, database, memory
 from backend.storage import usage as ledger
 
 router = APIRouter()
 
 
 class Product(BaseModel):
+    currency: Literal["INR"] = "INR"
     title: str = Field(min_length=1, max_length=240)
     brand: str = Field("", max_length=80)
     sku: str = Field("", max_length=80)
-    price_paise: int = Field(0, ge=0, le=1_000_000_000, strict=True)
+    price_paise: int = Field(
+        0,
+        ge=0,
+        le=1_000_000_000,
+        strict=True,
+        description="Integer paise. For ₹6,999 use 699900. Zero means unknown.",
+    )
 
 
 class Comparison(Base):
@@ -56,17 +64,24 @@ def report(sid, product, offers, source):
             {
                 "url": best["url"],
                 "merchant": best["merchant"],
-                "price_paise": best["price_paise"],
+                **inr.price_fields(best["price_paise"]),
                 "savings_paise": result["savings_paise"],
+                "savings_display": result["savings_display"],
             },
         )
     if source != "lens" and best:
         result["message"] = "From the supplied listings. " + result["message"]
-    if not product.get("price_paise"):
-        result["message"] = "Check the store price. " + result["message"]
+    price = inr.price_fields(product["price_paise"])
+    if price["price_display"]:
+        result["message"] = (
+            f"Store price is {price['price_display']}. " + result["message"]
+        )
+    else:
+        result["message"] = "Check the store price in rupees. " + result["message"]
     return {
         "type": "comparison",
-        "product": product,
+        "currency": "INR",
+        "product": {**product, **price},
         "source": source,
         "action": action,
         "search_links": shopping.search_links(product),
@@ -79,14 +94,16 @@ def report(sid, product, offers, source):
 def compare(x: Comparison):
     product = x.product.model_dump()
     guard(product["title"], product["brand"])
-    return ok(
-        report(
-            x.session_id,
-            product,
-            x.offers or catalogue(),
-            "provided" if x.offers else "catalogue",
-        )
+    if any(inr.foreign_money(product[k]) for k in ("title", "brand", "sku")):
+        raise HTTPException(422, "Supply Indian listings and prices in rupees only.")
+    result = report(
+        x.session_id,
+        product,
+        x.offers or catalogue(),
+        "provided" if x.offers else "catalogue",
     )
+    chat.append(x.session_id, x.request_id, "Compare product prices", result["message"])
+    return ok(result)
 
 
 async def lens_step(sid, rid, op, fn):
@@ -150,12 +167,20 @@ async def scan(
     if lens_on and isinstance(results[1], Exception):
         warnings.append("Lens failed. Check prices manually.")
     use_live = lens_on and not isinstance(results[1], Exception)
-    if not product["title"] and not product["sku"]:
+    if not product["price_paise"] or (not product["title"] and not product["sku"]):
+        price = inr.price_fields(product["price_paise"])
+        msg = (
+            f"Store price is {price['price_display']}. Crop the product name or style code."
+            if price["price_display"]
+            else "I couldn’t read a clear rupee price. Scan the price tag again or enter the price in rupees."
+        )
+        chat.append(session_id, rid, "Scan product", msg)
         return ok(
             dict(
                 type="clarification",
-                message="No clear product. Crop the style code and price or enter them manually.",
-                product=product,
+                message=msg,
+                currency="INR",
+                product={**product, **price},
                 action=None,
                 warnings=warnings,
             ),
@@ -169,5 +194,7 @@ async def scan(
         offers,
         "lens" if use_live else ("catalogue" if offers else "no_listings"),
     )
+    # Persist only our own price summary, never titles, raw OCR, images or URLs.
+    chat.append(session_id, rid, "Scan product", result["message"])
     result["warnings"] = warnings
     return ok(result, request_id=rid, **meta)
