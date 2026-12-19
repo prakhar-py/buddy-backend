@@ -2813,6 +2813,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -2827,6 +2828,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "session_id": {
@@ -2863,6 +2865,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "session_id": {
@@ -2924,6 +2927,7 @@
             "title": "Date"
           },
           "details": {
+            "additionalProperties": true,
             "type": "object",
             "title": "Details"
           },
@@ -2974,6 +2978,7 @@
           },
           "offers": {
             "items": {
+              "additionalProperties": true,
               "type": "object"
             },
             "type": "array",
@@ -3161,10 +3166,12 @@
             "title": "Time"
           },
           "input": {
+            "additionalProperties": true,
             "type": "object",
             "title": "Input"
           },
           "context": {
+            "additionalProperties": true,
             "type": "object",
             "title": "Context"
           },
@@ -3216,6 +3223,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

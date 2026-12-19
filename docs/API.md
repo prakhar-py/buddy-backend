@@ -32,10 +32,17 @@ An empty list gives this reply.
 
 Direct HTTP clients read `data.message`. The Expo bridge maps a spoken response to `turn.reply`. Supported language values are `en`, `hi` and `hinglish`. IDs accept 1–80 letters, numbers, underscores and hyphens. The default session is `main`. Dates use India time.
 
+## Continue the same conversation
+
+Reuse the same unique `session_id` for every turn, comparison and scan. Generate a fresh one only when starting a new chat. The public demo has no login. Anyone with the session ID can read its server messages. Use fictional data.
+
+The server saves each successful chat exchange in SQLite. The latest 24 turns within 10,000 characters provide context for follow-ups. Product scans add a price summary. Raw camera text stays outside the prompt. The Expo library separately keeps local messages on the device.
+
 ## Endpoints
 
 | Endpoint | Input and behavior |
 | --- | --- |
+| GET /history | Query session_id. Returns data as an array of messages in chronological order. Render id, role and text. Default limit is 100 turns, maximum 500. Use before with the first seq for the previous page. |
 | GET /capabilities | Configured providers, cities, currency assumption and named Shortcuts. |
 | POST /turn | JSON intent shopping_start, shopping_stop, recall, reminder, weather, answer or ask. Weather uses city. Reminder uses time HH:MM. Recall uses literal title substring text. Use `answer` for a direct spoken reply to a complex question. Use `ask` for Groq intent classification and optional action proposals. /llm/process accepts the older input.text shape as well. |
 | POST /memory | JSON kind, title, optional date, related ID array and details object. Supply a stable request_id for retry-safe creation. It becomes the memory ID. |
@@ -57,6 +64,8 @@ Requests are simple, short-lived HTTP calls. Do not retry billable POSTs automat
 The EC2 demo uses Groq GPT-OSS 120B for reasoning, Whisper for approved audio, Qwen for product labels and Tesseract for posters. Check `GET /capabilities` at startup. Lens and scheduled review are currently off. The manual audit endpoint works. Keep the total upload below 9,000,000 bytes and send a content length. For Expo, let fetch set the multipart boundary.
 
 ## Memory and shopping
+
+The price tag `6999rs` means ₹6,999. Render `data.product.price_display` directly. The API also returns `currency: "INR"` and `price_paise: 699900`. A null display means the price is unknown. Use `data.best?.price_display` and `data.savings_display` for offers and savings.
 
 Save a trip with a date in the next 21 days. Link a shopping item by placing the trip ID in related. Mark an item complete using details.done=true. Starting shopping mode returns the next trip, up to five open items linked to that trip or unlinked items in reasons. The phone module can do this from local facts without a server round trip. Automatic mall detection is outside this backend.
 

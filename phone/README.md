@@ -32,6 +32,23 @@ const buddy = await connectBuddy({
 
 Run this inside an async setup function and retain the instance in a ref or context. Do not create a new instance for each render. Keep the same session when connectivity changes. Use a fresh ID for a clean test. Set the phone’s time zone to India for the same calendar grouping as the server.
 
+## Chat history and prices
+
+Keep the same `session` and SQLite store for the lifetime of this chat. Create the Buddy instance once. Render the full list using the hook below or `buddy.history()`. Each completed turn also returns `turn.messages`. The hook updates on each new message and restores saved messages when you reconnect to the same store.
+
+```jsx
+const { useBuddyMessages } = require('./buddy')
+function Chat({ buddy }) {
+  const messages = useBuddyMessages(buddy)
+  return <FlatList data={messages} keyExtractor={m => m.id}
+    renderItem={({item}) => <Text>{item.role} · {item.text}</Text>} />
+}
+```
+
+Import `FlatList` and `Text` from `react-native`. Sensitive turns stay out of the saved list. Offline messages remain on the phone. Direct HTTP clients can restore server messages with `GET /api/v1/history?session_id=<same-id>` and render `data` in order.
+
+For a scan or comparison display `result.product.price_display` directly. For example, `6999rs` becomes `₹6,999` and `price_paise` is `699900`. An unknown price has `price_display: null`. Show a rescan option. Use `best?.price_display` for the best offer and `savings_display` for savings.
+
 ## Voice input and output
 
 Pass finalized keyboard dictation or local transcription to this function. Capture the end-of-speech timestamp at the end of the utterance when available. If you use keyboard dictation and only know when the user tapped Submit, label this as submit-to-speech time.
