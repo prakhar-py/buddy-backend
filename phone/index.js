@@ -1,12 +1,13 @@
 'use strict'
 // Optional bridge, with no UI or background tasks. Import once per conversation.
-const {createBuddy}=require('./buddy')
+const {createBuddy,skipPlayback}=require('./buddy')
 
 async function connectBuddy({Speech,Linking,voices={},...options}) {
   const client=await createBuddy(options)
   const used=new WeakSet()
   async function speak(result,language='en',endedAt){
-    if(!Speech||result.intent==='private'||!result.reply||result.type==='observation')return false
+    if(!Speech||result?.ignored||result?.speak===false||result?.intent==='private'||
+        result?.type==='observation'||skipPlayback(result?.reply))return false
     await Speech.stop()
     const voice=voices[language]
     const config={language:language==='hi'?'hi-IN':'en-IN',rate:0.98,pitch:1}

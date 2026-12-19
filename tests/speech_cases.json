@@ -1,0 +1,14 @@
+{
+  "ignore": [
+    "", "   ", "....?!", "🎵", "mmmmmmmm", "Mmm...hmmm", "m m m m",
+    "noiisse", "mmmmmmm and noiisse", "hmm uh um", "शोर", "हम्म", "हम्म्म",
+    "hahahahahaha", "zzzzzz", "background noise", "(wind noise)", "[inaudible]",
+    "[Music]", "no speech detected", "uh uh uh uh", "blah blah blah blah blah"
+  ],
+  "keep": [
+    "yes", "ok", "no", "nahi", "हां", "हाँ", "नहीं", "haan ji", "Goa", "हेलो",
+    "ठीक है", "हम", "Rs 6,999", "₹6,999", "5 PM", "What is that noise?",
+    "I need noise cancelling headphones", "Um, what's the weather?", "Hmm, Goa mein weather kaisa hai?",
+    "संगीत सुनाओ", "बारिश में क्या करें?", "Yes, please", "10 mm", "Stop"
+  ]
+}

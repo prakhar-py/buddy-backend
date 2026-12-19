@@ -7,6 +7,24 @@ const isoDay=()=>{const d=new Date();return [d.getFullYear(),('0'+(d.getMonth()+
 const allowed=['Goa','Mumbai','Delhi','Bengaluru','Pune','Hyderabad','Chennai','Kolkata']
 const copy=x=>JSON.parse(JSON.stringify(x))
 
+// Mirror backend/speech.py for offline dictation and speech playback.
+const filler=/^(?:h*m+|m+h+|u+h+|u+m+|e+r+m*|a+h+|h+u+h+|sh+|n+o+i+[sc]+e+s*|silence|static|inaudible|unintelligible|humming|buzzing|coughing|breathing|applause|laughter|ह+म+(?:्म*)+|म{2,}|उम्+|शोर|खामोशी)$/
+const label=/^(?:(?:background|ambient|white|wind|traffic|mic|microphone|loud) (?:n+o+i+[sc]+e+s*|music|sounds?|static)|no speech(?: detected)?|music playing|music|blank audio|बैकग्राउंड शोर)$/
+const speechLoop=/([a-z\u0904-\u0939]{1,3})\1{4,}/i
+function isNoise(text){
+  if(typeof text!=='string')return true
+  let words=text.toLowerCase().match(/[a-z0-9\u0900-\u0963\u0966-\u097f]+/g)||[]
+  if(words.length>2){
+    const content=words.filter(w=>!['and','aur','और'].includes(w))
+    if(content.length)words=content
+  }
+  return !words.length||words.every(w=>filler.test(w)||/^([a-z\u0904-\u0939]{1,3})\1{4,}$/.test(w))||
+    label.test(words.join(' '))||(words.length>=5&&new Set(words).size===1)
+}
+function skipPlayback(text){
+  return isNoise(text)||speechLoop.test(text)||/[\[(](?:background )?(?:noise|music|inaudible|silence|humming)[\])]/i.test(text)
+}
+
 async function createBuddy({baseURL,token,session='main',store,transport=globalThis.fetch}) {
   if(!/^[a-zA-Z0-9_-]{1,80}$/.test(session)) throw Error('Invalid session ID')
   const base=(baseURL||'').replace(/\/+$/,'')
@@ -81,7 +99,11 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     await save()
     return {...res,request_id,answer_ready_ms:elapsed,messages:history()}
   }
+  function ignored(){
+    return {type:'ignored',ignored:true,speak:false,route:'ignored',reply:'',messages:history()}
+  }
   async function speakTurn(text,lang='en',{allowReasoning=false,shareTrip=false,endedAt=Date.now()}={}){
+    if(isNoise(text))return ignored()
     const rid=id()
     const start=endedAt
     const short=text.trim().toLowerCase().replace(/[.!?।]+$/,'')
@@ -111,6 +133,10 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
       const ask=r.intent==='weather'?{intent:'weather',city:r.city}:{intent:'answer',text:text+context}
       try{
         const response=await api('turn',{...ask,request_id:rid,language:lang},r.intent==='weather'?6800:12000)
+        if(response.data.ignored||response.data.speak===false||skipPlayback(response.data.message)){
+          await save()
+          return ignored()
+        }
         res.route=response.meta.provider||'server'
         res.reply=response.data.message
         res.data=response.data
@@ -167,7 +193,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     form.append('allow_cloud','true')
     form.append('session_id',session)
     const {data}=await api('audio/transcribe',form,30000,true)
-    return data.text
+    return data.ignored||isNoise(data.text)?'':data.text
   }
   function scan(uri,{publicCrop=false,lens=false}={}){
     if(!publicCrop)throw Error('Review and approve a product-only crop first')
@@ -208,4 +234,4 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     markFirstAudio,localLog:()=>copy(state.turns),setOnline:value=>{online=!!value},
     usage:async()=>(await api('usage?session_id='+encodeURIComponent(session))).data}
 }
-module.exports={createBuddy}
+module.exports={createBuddy,isNoise,skipPlayback}

@@ -92,7 +92,7 @@ ENDPOINTS = {
     ),
     "POST /turn": (
         "Conversation",
-        "Reuse session_id to continue the conversation. The server saves both messages. Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review.",
+        "Reuse session_id to continue the conversation. Noise returns ignored=true, speak=false and an empty message. Skip playback. The server saves completed turns. Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review.",
         {
             "type": "shopping",
             "message": "Shopping mode is on.",
@@ -132,7 +132,7 @@ ENDPOINTS = {
     ),
     "POST /audio/transcribe": (
         "Media",
-        "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Read data.text. This endpoint does not run a turn.",
+        "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Read data.text. Silence and noise return ignored=true, speak=false and empty text. Skip the turn.",
         {"type": "transcript", "text": "Please turn on shopping mode."},
     ),
     "POST /shopping/scan": (

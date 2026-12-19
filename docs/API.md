@@ -32,6 +32,12 @@ An empty list gives this reply.
 
 Direct HTTP clients read `data.message`. The Expo bridge maps a spoken response to `turn.reply`. Supported language values are `en`, `hi` and `hinglish`. IDs accept 1–80 letters, numbers, underscores and hyphens. The default session is `main`. Dates use India time.
 
+## Silence and noise
+
+The server checks short M4A and WAV clips (up to 30 seconds) for speech before sending them to Whisper. Other supported inputs and clips that cannot be checked still go through transcription.
+
+For `/audio/transcribe` and `/turn`, skip the result when `data.ignored` is true or `data.speak` is false. The server returns HTTP 200 with empty text and message fields. Leave the current conversation and any pending confirmation in place. Do not read a fallback or label aloud.
+
 ## Continue the same conversation
 
 Reuse the same unique `session_id` for every turn, comparison and scan. Generate a fresh one only when starting a new chat. The public demo has no login. Anyone with the session ID can read its server messages. Use fictional data.

@@ -58,6 +58,7 @@ async function onFinalText(text, language, endedAt, approved = false) {
   const turn = await buddy.turn(text, language, {
     endedAt, allowReasoning: approved, shareTrip: false
   })
+  if (turn.ignored || turn.speak === false) return
   if (turn.handoff) await buddy.open(turn)
   await buddy.speak(turn, language, endedAt)
   return {turn, days: buddy.calendar()}
@@ -78,6 +79,7 @@ If your app records an M4A clip with `expo-audio`, stop recording before you pas
 ```js
 async function onApprovedRecording(uri, language, endedAt) {
   const text = await buddy.transcribe(uri, { allowCloud: true })
+  if (!text) return
   return onFinalText(text, language, endedAt)
 }
 ```

@@ -202,9 +202,24 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(meta["duration_s"], 1.2)
         self.assertAlmostEqual(meta["cost_usd"], 10 * 0.04 / 3600, places=9)
-        self.reply({"text": ""})
-        with self.assertRaises(p.ProviderError):
-            await p.transcribe(b"silence", "clip.wav")
+        for transcript in ("", "mmmmm", "[background noise]", "noiisse"):
+            self.reply({"text": transcript, "duration": 1.2})
+            text, meta = await p.transcribe(b"silence", "clip.wav")
+            self.assertEqual(text, "")
+            self.assertEqual(meta["duration_s"], 1.2)
+
+    async def test_whisper_scores_require_consistent_evidence(self):
+        weak = {"no_speech_prob": 0.95, "avg_logprob": -1.8}
+        real = {"no_speech_prob": 0.02, "avg_logprob": -0.25}
+        for segments, expected in [
+            ([weak], ""),
+            ([real, weak], "हाँ"),
+            ([real], "हाँ"),
+            ([], "हाँ"),
+        ]:
+            self.reply({"text": "हाँ", "segments": segments})
+            text, _ = await p.transcribe(b"sample", "clip.wav")
+            self.assertEqual(text, expected)
 
     async def test_audit_only_returns_nonoverlapping_submitted_ids(self):
         records = [{"id": i} for i in "abcd"]

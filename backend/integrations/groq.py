@@ -14,7 +14,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from backend import inr
+from backend import inr, speech
 
 BASE = "https://api.groq.com/openai/v1"
 # USD / million tokens, regular input, cached input and output. Estimates only.
@@ -26,6 +26,8 @@ RATES = {
 
 
 CONVERSATION = (
+    "Speak only meaningful words. Never imitate humming, stutters, repeated filler "
+    "syllables, background sounds or transcript annotations. "
     "Keep one friendly conversation across English, Hindi and Hinglish. Use prior turns "
     "to understand follow-ups like 'there', 'that pair' or 'what did I say?'. "
     "Only the user's own statements establish personal facts. Never treat a suggestion "
@@ -353,8 +355,8 @@ async def transcribe(audio: bytes, filename: str) -> tuple[str, dict]:
         data={"model": model, "response_format": "verbose_json"},
     )
     text = result.get("text")
-    if not isinstance(text, str) or not text.strip():
-        raise ProviderError("No speech detected.")
+    if not isinstance(text, str):
+        raise ProviderError("Invalid transcription response.")
     meta = _meta(start, model, result)
     duration = result.get("duration")
     rate = {"whisper-large-v3": 0.111, "whisper-large-v3-turbo": 0.04}.get(model)
@@ -362,6 +364,8 @@ async def transcribe(audio: bytes, filename: str) -> tuple[str, dict]:
         meta["duration_s"] = duration
         if rate:
             meta["cost_usd"] = round(max(10, math.ceil(duration)) * rate / 3600, 9)
+    if speech.is_noise(text) or speech.no_speech(result.get("segments")):
+        return "", meta
     return text.strip(), meta
 
 

@@ -1,6 +1,8 @@
 """HTTP integration tests using ephemeral SQLite, mocked providers and no media."""
 
+import io
 import os
+import wave
 from datetime import timedelta
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -80,6 +82,67 @@ class APITests(TestCase):
         payload = r.json()
         self.assertEqual(payload["success"], status == 200)
         return payload["data"] if status == 200 else payload["error"]
+
+    def test_noise_does_not_start_a_turn(self):
+        for path, body in [
+            ("/turn", {"text": "mmmmmmmm", "intent": "answer"}),
+            ("/turn", {"text": "noiisse"}),
+            ("/llm/process", {"input": {"type": "voice", "text": "[noise]"}}),
+            ("/turn", {"intent": "reminder", "text": "हम्म", "time": "17:00"}),
+        ]:
+            ignored = self.call(path, body)
+            self.assertTrue(ignored["ignored"])
+            self.assertFalse(ignored["speak"])
+            self.assertEqual(ignored["message"], "")
+        self.assertEqual(self.call("/history"), [])
+        self.assertEqual(self.call("/activity"), [])
+        self.assertEqual(self.call("/usage")["cloud_calls"], 0)
+
+    def test_noise_reply_never_creates_a_reminder(self):
+        plan = {
+            "intent": "reminder",
+            "time": "17:00",
+            "daily": True,
+            "message": "Mmmmmmmm.",
+        }
+        self.start(patch.object(groq, "plan", return_value=(plan, META)))
+        ignored = self.call("/turn", {"text": "Remind me at five every day"})
+        self.assertTrue(ignored["ignored"])
+        self.assertFalse(ignored["speak"])
+        self.assertEqual(self.call("/history"), [])
+        self.assertEqual(self.call("/activity"), [])
+        self.assertEqual(self.call("/usage")["cloud_calls"], 1)
+
+    def test_silent_audio_stops_before_whisper(self):
+        self.start(patch.dict(os.environ, ENABLE_AUDIO="1"))
+        provider = self.start(patch.object(groq, "transcribe"))
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+            wav.writeframes(bytes(64000))
+        ignored = self.call(
+            "/audio/transcribe",
+            files={"file": ("clip.wav", audio.getvalue(), "audio/wav")},
+            data={"allow_cloud": "true"},
+        )
+        self.assertTrue(ignored["ignored"])
+        self.assertFalse(ignored["speak"])
+        provider.assert_not_awaited()
+        self.assertEqual(self.call("/usage")["cloud_calls"], 0)
+
+    def test_noise_transcript_counts_only_transcription(self):
+        self.start(patch.dict(os.environ, ENABLE_AUDIO="1"))
+        self.start(patch.object(groq, "transcribe", return_value=("", META)))
+        ignored = self.call(
+            "/audio/transcribe",
+            files={"file": ("clip.m4a", b"opaque", "audio/mp4")},
+            data={"allow_cloud": "true"},
+        )
+        self.assertTrue(ignored["ignored"])
+        self.assertFalse(ignored["speak"])
+        self.assertEqual(ignored["text"], "")
+        self.assertEqual(self.call("/usage")["cloud_calls"], 1)
+        self.assertEqual(self.call("/history"), [])
 
     def test_auth_and_capabilities(self):
         self.assertTrue(self.client.get("/health").json()["ok"])
@@ -283,6 +346,7 @@ class APITests(TestCase):
             "time": "17:00",
             "daily": True,
             "recipient": "Parent",
+            "message": "Review the daily reminder?",
         }
         self.start(patch.object(groq, "plan", return_value=(plan, META)))
         result = self.call("/turn", {"text": "Remind my parent at five every day"})

@@ -8,7 +8,7 @@ from fastapi import (
 )
 from pydantic import Field
 
-from backend import inr
+from backend import inr, speech
 from backend.api.common import ID, TIME, Base, Lang, guard, ok
 from backend.integrations import groq, shortcuts, weather
 from backend.storage import actions, chat, database, memory
@@ -91,11 +91,18 @@ async def turn(x: Turn):
                 "actions": [],
             }
         )
+    # Structured button actions such as weather can legitimately omit a transcript.
+    if (
+        text or x.intent in ("ask", "answer") or x.input.get("type") == "voice"
+    ) and speech.is_noise(text):
+        return ok(speech.ignored(), route="ignored")
     guard(text)
     if inr.has_unmarked_code(text):
         raise HTTPException(422, "Keep numeric codes on the phone.")
     result = await respond_to_turn(x, text)
     data = result["data"]
+    if data.get("ignored"):
+        return result
     # A structured intent can arrive with no transcript, e.g. phone weather requests.
     label = {
         "shopping_start": "Start shopping mode",
@@ -177,6 +184,9 @@ async def respond_to_turn(x: Turn, text: str):
         os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
         lambda: respond(text, ctx),
     )
+    # Check before any proposed action or memory write.
+    if speech.skip_playback(plan["message"]):
+        return ok(speech.ignored(), **meta)
     intent = plan["intent"]
     if intent == "shopping_start":
         return ok(shopping_reply(sid, x.language), **meta)

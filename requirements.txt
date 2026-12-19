@@ -5,3 +5,5 @@ pydantic>=2.10,<3
 python-multipart>=0.0.20,<1
 Pillow>=11.1,<13
 python-dotenv>=1,<2
+imageio-ffmpeg>=0.6,<1
+webrtcvad-wheels>=2.0.14,<3
