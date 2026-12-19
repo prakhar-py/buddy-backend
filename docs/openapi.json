@@ -2,23 +2,41 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Buddy assistant",
+    "description": "Public demo. No token required. Start with GET /api/v1/capabilities. Use a fresh session_id for each conversation. For Expo, pass only the HTTPS origin to connectBuddy. The bridge adds /api/v1.",
     "version": "1.0.0"
   },
   "paths": {
     "/health": {
       "get": {
-        "summary": "Health",
+        "summary": "Check server health",
         "operationId": "health_health_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Server is running.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "version": "1.0"
+                }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Connection"
+        ]
       }
     },
     "/api/v1/capabilities": {
@@ -27,19 +45,99 @@
         "operationId": "capabilities_api_v1_capabilities_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "groq": true,
+                    "audio": true,
+                    "lens": false,
+                    "nightly": false,
+                    "currencies": {
+                      "USD_INR": 90
+                    },
+                    "weather_cities": [
+                      "Goa",
+                      "Mumbai",
+                      "Delhi",
+                      "Bengaluru",
+                      "Pune",
+                      "Hyderabad",
+                      "Chennai",
+                      "Kolkata"
+                    ],
+                    "shortcuts": [
+                      "Buddy Offer",
+                      "Buddy Daily"
+                    ],
+                    "timezone": "Asia/Kolkata"
+                  },
+                  "meta": {}
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check request fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Connection"
+        ],
+        "description": "Check enabled providers, supported cities, audio and Shortcuts before a chat."
       }
     },
     "/api/v1/turn": {
@@ -51,6 +149,45 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Turn"
+              },
+              "examples": {
+                "Start shopping": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "intent": "shopping_start",
+                    "language": "en"
+                  }
+                },
+                "Recall saved facts": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "intent": "recall",
+                    "text": "Goa"
+                  }
+                },
+                "Propose a daily reminder": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "intent": "reminder",
+                    "time": "17:00"
+                  }
+                },
+                "Live weather": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "intent": "weather",
+                    "language": "hinglish",
+                    "city": "Goa"
+                  }
+                },
+                "Ask Groq for a spoken answer": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "intent": "answer",
+                    "language": "en",
+                    "text": "Suggest two indoor activities in Goa."
+                  }
+                }
               }
             }
           },
@@ -58,40 +195,155 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "shopping",
+                    "message": "Shopping mode is on.",
+                    "mode": "shopping",
+                    "reasons": []
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider request failed."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Conversation"
+        ],
+        "description": "Choose an intent. Weather takes city. Reminder uses HH:MM in India time. Recall searches server chip titles. Answer gives speech without actions. Ask lets Groq propose actions. Languages are en, hi and hinglish. Read data.message and surface any action for review."
       }
     },
     "/api/v1/actions/{action_id}": {
       "post": {
         "summary": "Decide",
         "operationId": "decide_api_v1_actions__action_id__post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "action_id",
@@ -110,41 +362,208 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Decision"
+              },
+              "examples": {
+                "Approve": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "status": "approved"
+                  }
+                },
+                "Cancel": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "status": "cancelled"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "example",
+                    "status": "cancelled",
+                    "kind": "daily_reminder"
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Record not found."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or state conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Version or state conflict."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Actions"
+        ],
+        "description": "Approve or cancel a pending proposal. Approval returns handoff.url once. Report opened or failed from the phone. Only mark verified after the user checks the result."
       }
     },
     "/api/v1/usage": {
       "get": {
         "summary": "Usage",
         "operationId": "usage_api_v1_usage_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "session_id",
@@ -160,35 +579,90 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "calls": [],
+                    "cloud_calls": 0,
+                    "unknown_costs": 0,
+                    "known_inr": 0,
+                    "total_inr": 0,
+                    "under_one_rupee": true,
+                    "pricing": "Estimates from published rates and configured USD_INR. Unknown charges excluded from known_inr."
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Logs"
+        ],
+        "description": "Read provider calls for this session. A null total_inr means at least one cost is unknown. Phone-only turns are recorded on the client."
       }
     },
     "/api/v1/activity": {
       "get": {
         "summary": "Activity",
         "operationId": "activity_api_v1_activity_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "session_id",
@@ -204,24 +678,85 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "at": "2026-12-19T12:00:00+05:30",
+                      "operation": "memory.create",
+                      "ref": "trip-goa"
+                    }
+                  ],
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Logs"
+        ],
+        "description": "Read up to 100 server-side events, newest first."
       }
     },
     "/api/v1/memory": {
@@ -233,6 +768,27 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Chip"
+              },
+              "examples": {
+                "Create trip": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "request_id": "trip-goa",
+                    "kind": "trip",
+                    "title": "Goa trip"
+                  }
+                },
+                "Link item after creating trip": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "request_id": "item-1",
+                    "kind": "shopping_item",
+                    "title": "Sweatshirt",
+                    "related": [
+                      "trip-goa"
+                    ]
+                  }
+                }
               }
             }
           },
@@ -240,40 +796,194 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "trip-goa",
+                    "kind": "trip",
+                    "title": "Goa trip",
+                    "date": "2026-12-26",
+                    "details": {},
+                    "related": [],
+                    "version": 1,
+                    "changed": "2026-12-19T12:00:00+05:30",
+                    "source": "user"
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Record not found."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or state conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Version or state conflict."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Memory"
+        ],
+        "description": "Save one calendar chip. Its request_id becomes its id. Leave date out for today in India. Supply existing chip IDs in related."
       }
     },
     "/api/v1/memory/{memory_id}": {
       "put": {
         "summary": "Update Chip",
         "operationId": "update_chip_api_v1_memory__memory_id__put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "memory_id",
@@ -292,39 +1002,174 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Chip"
+              },
+              "examples": {
+                "Replace trip": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "version": 1,
+                    "kind": "trip",
+                    "title": "Goa holiday"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "trip-goa",
+                    "kind": "trip",
+                    "title": "Goa holiday",
+                    "date": "2026-12-26",
+                    "details": {},
+                    "related": [],
+                    "version": 2,
+                    "changed": "2026-12-19T12:00:00+05:30",
+                    "source": "user"
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Record not found."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or state conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Version or state conflict."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Memory"
+        ],
+        "description": "Replace a chip. Supply all fields to keep and the current version. Refresh after a 409."
       },
       "delete": {
         "summary": "Forget",
         "operationId": "forget_api_v1_memory__memory_id__delete",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "memory_id",
@@ -350,35 +1195,118 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "forgotten": "trip-goa"
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Record not found."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Memory"
+        ],
+        "description": "Delete a server chip and remove links to it in this session."
       }
     },
     "/api/v1/calendar": {
       "get": {
         "summary": "Calendar",
         "operationId": "calendar_api_v1_calendar_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "session_id",
@@ -455,24 +1383,98 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "date": "2026-12-26",
+                      "chips": [
+                        {
+                          "id": "trip-goa",
+                          "kind": "trip",
+                          "title": "Goa trip",
+                          "date": "2026-12-26",
+                          "details": {},
+                          "related": [],
+                          "version": 1,
+                          "changed": "2026-12-19T12:00:00+05:30",
+                          "source": "user"
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "timezone": "Asia/Kolkata"
+                  }
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Memory"
+        ],
+        "description": "Read server chips grouped by day. Dates are inclusive. Filter by kind or a title substring in q."
       }
     },
     "/api/v1/camera/read": {
@@ -491,29 +1493,117 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "observation",
+                    "text": "Exit here",
+                    "message": "Read only. No actions taken.",
+                    "actions": []
+                  },
+                  "meta": {
+                    "route": "tesseract"
+                  }
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Media"
+        ],
+        "description": "Upload JPEG, PNG or WebP for server OCR. Display the text only. Never pass observations to /turn."
       }
     },
     "/api/v1/audio/transcribe": {
@@ -532,29 +1622,181 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "transcript",
+                    "text": "Please turn on shopping mode."
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cloud uploads are disabled or not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Cloud uploads are disabled or not approved."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider request failed."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Media"
+        ],
+        "description": "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Read data.text. This endpoint does not run a turn."
       }
     },
     "/api/v1/shopping/compare": {
@@ -566,6 +1808,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Comparison"
+              },
+              "examples": {
+                "Compare prices in paise": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "product": {
+                      "title": "Runner",
+                      "brand": "Puma",
+                      "sku": "123456-01",
+                      "price_paise": 499900
+                    },
+                    "offers": [
+                      {
+                        "title": "Puma Runner",
+                        "sku": "123456-01",
+                        "price_paise": 389900,
+                        "in_stock": true,
+                        "url": "https://www.myntra.com/shoes/example/buy"
+                      }
+                    ]
+                  }
+                }
               }
             }
           },
@@ -573,29 +1837,135 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "comparison",
+                    "product": {
+                      "title": "Runner",
+                      "brand": "Puma",
+                      "sku": "123456-01",
+                      "price_paise": 499900
+                    },
+                    "source": "catalogue",
+                    "best": null,
+                    "savings_paise": 0,
+                    "action": null,
+                    "offers": [],
+                    "search_links": [
+                      {
+                        "merchant": "Myntra",
+                        "url": "https://www.myntra.com/puma-runner-123456-01"
+                      },
+                      {
+                        "merchant": "Flipkart",
+                        "url": "https://www.flipkart.com/search?q=Puma+Runner+123456+01"
+                      }
+                    ],
+                    "reasons": [],
+                    "message": "No available exact style-code match found. Check the label or open a store search."
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Match the product SKU against the provided listings or the server catalogue. Use integer paise. Only a positive saving on a matching listing can produce a proposed action."
       }
     },
     "/api/v1/shopping/scan": {
@@ -614,79 +1984,370 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "clarification",
+                    "product": {
+                      "title": "",
+                      "brand": "",
+                      "sku": "",
+                      "price_paise": 0
+                    },
+                    "message": "No clear product. Crop the style code and price or enter them manually.",
+                    "action": null,
+                    "warnings": []
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider request failed."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider not configured."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Upload a product label with allow_cloud=true. Groq reads the SKU and price. Check capabilities.lens before enabling Lens. Check warnings and confirm the price."
       }
     },
     "/api/v1/audit": {
       "post": {
         "summary": "Audit",
         "operationId": "audit_api_v1_audit_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Audit"
+              },
+              "examples": {
+                "Check locally": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "cloud": false
+                  }
+                },
+                "Review selected chips with Groq": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "cloud": true,
+                    "memory_ids": [
+                      "trip-goa",
+                      "trip-copy"
+                    ]
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "proposals": [],
+                    "examined": 2
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider request failed."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Review"
+        ],
+        "description": "Find duplicates locally or send selected memory_ids for cloud review. No merge takes place here."
       },
       "get": {
         "summary": "Pending",
         "operationId": "pending_api_v1_audit_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "session_id",
@@ -702,35 +2363,85 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [],
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Review"
+        ],
+        "description": "List pending merge proposals for the session."
       }
     },
     "/api/v1/audit/{review_id}": {
       "post": {
         "summary": "Resolve",
         "operationId": "resolve_api_v1_audit__review_id__post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "review_id",
@@ -749,30 +2460,167 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Resolution"
+              },
+              "examples": {
+                "Reject merge": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "accept": false
+                  }
+                },
+                "Accept merge": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "accept": true
+                  }
+                }
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Read data and meta.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "example",
+                    "status": "rejected"
+                  },
+                  "meta": {}
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Check request fields.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or state conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Version or state conflict."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Review"
+        ],
+        "description": "Accept or reject a proposed merge. Stale versions return 409."
       }
     }
   },
@@ -1116,6 +2964,7 @@
             "type": "string",
             "enum": [
               "ask",
+              "answer",
               "shopping_start",
               "shopping_stop",
               "reminder",
@@ -1233,12 +3082,6 @@
           "type"
         ],
         "title": "ValidationError"
-      }
-    },
-    "securitySchemes": {
-      "HTTPBearer": {
-        "type": "http",
-        "scheme": "bearer"
       }
     }
   }

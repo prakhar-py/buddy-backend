@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 key=${1:?Provide the path to your SSH key}
 host=${2:?Provide ubuntu@server}
-git archive HEAD backend tests requirements.txt run.sh server.py | \
+git archive HEAD backend docs tests requirements.txt run.sh server.py | \
   ssh -o IdentitiesOnly=yes -i "$key" "$host" '
     set -eu
     root=/opt/buddy

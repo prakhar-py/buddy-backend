@@ -55,7 +55,13 @@ def shopping_reply(sid, lang):
 
 class Turn(Base):
     intent: Literal[
-        "ask", "shopping_start", "shopping_stop", "reminder", "weather", "recall"
+        "ask",
+        "answer",
+        "shopping_start",
+        "shopping_stop",
+        "reminder",
+        "weather",
+        "recall",
     ] = "ask"
     text: str = Field("", max_length=1000)
     language: Lang = "en"
@@ -135,13 +141,14 @@ async def turn(x: Turn):
         "today": str(database.clock().date()),
         "timezone": "Asia/Kolkata",
     }
+    respond = groq.answer if x.intent == "answer" else groq.plan
     plan, meta = await ledger.tracked(
         sid,
         rid,
         "reason",
         "groq",
         os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-        lambda: groq.plan(text, ctx),
+        lambda: respond(text, ctx),
     )
     intent = plan["intent"]
     if intent == "shopping_start":

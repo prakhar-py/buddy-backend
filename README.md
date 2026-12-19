@@ -6,7 +6,7 @@ The Expo client handles common questions and saved facts on the phone. The FastA
 
 ## Connect the app
 
-Copy [`phone/`](phone/) into your Expo project as `buddy/`. Pass `https://52.206.197.86` as `baseURL` and enter the Buddy client token separately. [The Expo guide](phone/README.md) covers speech, camera input, shopping, calendar chips and iOS Shortcuts. There is no frontend to build here.
+Copy [`phone/`](phone/) into your Expo project as `buddy/`. Pass `https://52.206.197.86` as `baseURL`. The live demo needs no token. [The Expo guide](phone/README.md) covers speech, camera input, shopping, calendar chips and iOS Shortcuts. There is no frontend to build here.
 
 ## Run locally
 
@@ -21,12 +21,12 @@ cp .env.example .env
 ./run.sh
 ```
 
-Open [local Swagger](http://127.0.0.1:8000/docs) and use **Authorize**. In a second terminal, `./run.sh --token | pbcopy` copies the generated local token on macOS. If you set `BUDDY_TOKEN`, use that value instead. The live server has a separate token.
+Open [local Swagger](http://127.0.0.1:8000/docs) and use **Authorize**. In a second terminal, `./run.sh --token | pbcopy` copies the generated local token on macOS. If you set `BUDDY_TOKEN`, use that value instead. The EC2 demo uses `BUDDY_PUBLIC_DEMO=1` and a separate database.
 
 - `./run.sh --port 8001` selects another local port. The app binds to loopback.
 - `./run.sh --prepare-ocr` prepares Apple Vision on macOS with Swift command-line tools. On Ubuntu install `tesseract-ocr` and `tesseract-ocr-hin` first.
 - `BUDDY_DATA_DIR` holds the database, generated token and optional `offers.json`. The launcher keeps the prepared Mac's existing private folder and defaults to `.runtime/` in a fresh checkout.
-- This prototype uses a shared team token. Use a new `session_id` for each chat. The phone retains its own offline facts.
+- Use a new `session_id` for each chat. The phone retains its own offline facts.
 
 ## Find the code
 
@@ -42,7 +42,7 @@ Open [local Swagger](http://127.0.0.1:8000/docs) and use **Authorize**. In a sec
 
 ## Verify
 
-Run `./scripts/check.sh` with Python dependencies installed and Node 18+. It uses test doubles for online services. To run the 15-turn client test against a live server, set `BUDDY_TOKEN` in the environment and run the following command. This sends one weather request and one billable Groq prompt.
+Run `./scripts/check.sh` with Python dependencies installed and Node 18+. It uses test doubles for online services and checks the public OpenAPI snapshot. After an API change, run `./scripts/openapi.sh` and review the diff in `docs/openapi.json`. To run the 15-turn client test against a live server, run the following command. Private servers also need `BUDDY_TOKEN` in the environment. This sends one weather request and one billable Groq prompt.
 
 ```sh
 BUDDY_URL=https://52.206.197.86 node tests/phone/test_buddy.js --live

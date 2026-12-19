@@ -24,11 +24,12 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     }
   }
   async function api(path,body,timeout=12000,form=false){
-    if(!online||!base||!token) throw Error('Phone offline or API not configured')
+    if(!online||!base) throw Error('Phone offline or API not configured')
     const ctrl=new AbortController()
     const timer=setTimeout(()=>ctrl.abort(),timeout)
     try {
-      const headers={Authorization:'Bearer '+token,'ngrok-skip-browser-warning':'1'}
+      const headers={'ngrok-skip-browser-warning':'1'}
+      if(token)headers.Authorization='Bearer '+token
       if(body && !form)headers['Content-Type']='application/json'
       const r=await transport(base+'/api/v1/'+path,{method:body?'POST':'GET',headers,signal:ctrl.signal,
         body:body?(form?body:JSON.stringify({...body,session_id:session})):undefined})
@@ -84,7 +85,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
       // Weather uses a city enum only. Free text requires explicit approval per turn.
       const dest=state.brain.facts.destination
       const context=shareTrip && allowed.includes(dest)?' (Trip destination: '+dest+')':''
-      const ask=r.intent==='weather'?{intent:'weather',city:r.city}:{intent:'ask',text:text+context}
+      const ask=r.intent==='weather'?{intent:'weather',city:r.city}:{intent:'answer',text:text+context}
       try{
         const response=await api('turn',{...ask,request_id:rid,language:lang},r.intent==='weather'?6800:12000)
         res.route=response.meta.provider||'server'

@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def folder():
     path = Path(os.getenv("BUDDY_DATA_DIR", ROOT / ".runtime")).resolve()
+    if os.getenv("BUDDY_PUBLIC_DEMO") == "1":
+        path = path / "public-demo"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 

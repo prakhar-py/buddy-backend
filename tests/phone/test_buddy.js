@@ -13,6 +13,7 @@ async function checks(){
     const input=opts.body?JSON.parse(opts.body):{}
     requests.push({path:new URL(url).pathname,body:input})
     if(fail)throw Error('Simulated signal loss')
+    if(live && !process.env.BUDDY_TOKEN)assert(!('Authorization' in opts.headers))
     if(live)return fetch(url,opts)
     const data=input.intent==='weather'?{message:'Current estimate for '+input.city,city:input.city}:{message:'Test answer'}
     return Response.json({success:true,data,meta:{provider:input.intent==='weather'?'Open-Meteo':'groq'}})
@@ -41,6 +42,7 @@ async function checks(){
   assert.equal(weather.data.city,'Goa')
   assert(!requests[0].body.text)
   const plan=await turn('Plan a short low-budget trip to Goa with two rainy-day activities','en',{allowReasoning:true})
+  assert.equal(requests[1].body.intent,'answer')
   assert.equal(plan.route,'groq')
   assert.match((await turn('Where am I going next week?')).reply,/Goa/)
   assert.equal(b.localLog().length,15)

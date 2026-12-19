@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from fastapi import (
     APIRouter,
     Depends,
-    FastAPI,
     HTTPException,
     Request,
 )
@@ -22,6 +21,7 @@ from backend import config
 from backend.api import assistant, audit, media
 from backend.api import memory as memory_api
 from backend.api import shopping as shopping_api
+from backend.api.documentation import BuddyAPI
 from backend.integrations import groq, shopping, shortcuts, weather
 from backend.storage import database
 
@@ -41,7 +41,19 @@ async def lifespan(app):
             task.cancel()
 
 
-app = FastAPI(title="Buddy assistant", version="1.0.0", lifespan=lifespan)
+PUBLIC_DEMO = os.getenv("BUDDY_PUBLIC_DEMO") == "1"
+app = BuddyAPI(
+    title="Buddy assistant",
+    version="1.0.0",
+    lifespan=lifespan,
+    description=(
+        "Public demo. No token required. "
+        if PUBLIC_DEMO
+        else "Authorize with the Buddy client token. "
+    )
+    + "Start with GET /api/v1/capabilities. Use a fresh session_id for each conversation. "
+    "For Expo, pass only the HTTPS origin to connectBuddy. The bridge adds /api/v1.",
+)
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -67,6 +79,9 @@ def auth(
         token.credentials.encode(), app.state.token.encode()
     ):
         raise HTTPException(401, "Missing or invalid Buddy token.")
+
+
+def rate_limit(request: Request):
     if request.method == "POST":
         q = app.state.limiter
         t = time.monotonic()
@@ -77,7 +92,8 @@ def auth(
         q.append(t)
 
 
-api = APIRouter(prefix="/api/v1", dependencies=[Depends(auth)])
+dependencies = [] if PUBLIC_DEMO else [Depends(auth)]
+api = APIRouter(prefix="/api/v1", dependencies=[*dependencies, Depends(rate_limit)])
 
 
 @app.exception_handler(HTTPException)

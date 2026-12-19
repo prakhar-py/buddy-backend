@@ -1,4 +1,4 @@
-"""Run with python3 -m unittest test_providers. No credentials or network used."""
+"""Run with python3 -m unittest tests.test_providers. No credentials or network used."""
 
 import json
 import unittest
@@ -47,6 +47,30 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                 },
             }
         )
+
+    async def test_direct_spoken_answer(self):
+        self.reply(
+            {
+                "choices": [
+                    {"message": {"content": "Museum jao."}, "finish_reason": "stop"}
+                ]
+            }
+        )
+        answer, _ = await p.answer("Indoor ideas?", {"language": "hinglish"})
+        self.assertEqual(answer, {"intent": "answer", "message": "Museum jao."})
+        body = self.post.await_args.kwargs["json"]
+        self.assertNotIn("response_format", body)
+        self.assertNotIn("tools", body)
+        self.assertIn("Hinglish", body["messages"][0]["content"])
+        self.reply(
+            {
+                "choices": [
+                    {"message": {"content": "partial"}, "finish_reason": "length"}
+                ]
+            }
+        )
+        with self.assertRaises(p.ProviderError):
+            await p.answer("Indoor ideas?", {"language": "en"})
 
     async def test_plan(self):
         self.completion(self.plan)

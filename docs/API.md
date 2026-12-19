@@ -2,33 +2,63 @@
 
 [Swagger](https://52.206.197.86/docs) · [ReDoc](https://52.206.197.86/redoc) · [Schema](openapi.json) · [Expo integration](../phone/README.md)
 
-Direct HTTP clients use `https://52.206.197.86/api/v1`. Send `Authorization: Bearer <Buddy token>`. The Expo bridge takes just the origin.
+## Connect
 
-## API contract
+The live demo accepts requests without an API token. Use a new session ID per chat and keep that ID across reconnects. These URLs have different roles.
 
-Use /api/v1 as the prefix. All business routes require a bearer token. For ngrok development add `ngrok-skip-browser-warning: 1`. GET /health is public and only reports process status. Sessions default to main. Use a unique session_id per chat. Identifiers accept letters, numbers, underscores and hyphens up to 80 characters. On success read data and meta. Errors use success false and an error string.
+| Client | Address |
+| --- | --- |
+| Expo `connectBuddy({baseURL, session, store, Speech, Linking})` | `https://52.206.197.86` |
+| Direct HTTP | `https://52.206.197.86/api/v1` |
+| Health check | [GET /health](https://52.206.197.86/health) |
+| Live schema | [openapi.json](https://52.206.197.86/openapi.json) |
+
+The default local server requires `Authorization: Bearer <Buddy token>`. For the public deployment, omit this header. The bridge handles the path prefix.
+
+## Try a request
+
+```sh
+curl -fsS https://52.206.197.86/api/v1/capabilities
+curl -fsS https://52.206.197.86/api/v1/turn \
+  -H 'Content-Type: application/json' \
+  -d '{"session_id":"example-chat","intent":"shopping_start","language":"en"}'
+```
+
+An empty list gives this reply.
+
+```json
+{"success":true,"data":{"type":"shopping","message":"Shopping mode is on.","reasons":[],"mode":"shopping"},"meta":{}}
+```
+
+Direct HTTP clients read `data.message`. The Expo bridge maps a spoken response to `turn.reply`. Supported language values are `en`, `hi` and `hinglish`. IDs accept 1–80 letters, numbers, underscores and hyphens. The default session is `main`. Dates use India time.
+
+## Endpoints
 
 | Endpoint | Input and behavior |
 | --- | --- |
 | GET /capabilities | Configured providers, cities, currency assumption and named Shortcuts. |
-| POST /turn | JSON intent shopping_start, shopping_stop, recall, reminder, weather or ask. Weather uses city. Reminder uses time HH:MM. Recall uses literal title substring text. Ask sends reviewed text to Groq. /llm/process accepts the older input.text shape as well. |
+| POST /turn | JSON intent shopping_start, shopping_stop, recall, reminder, weather, answer or ask. Weather uses city. Reminder uses time HH:MM. Recall uses literal title substring text. Use `answer` for a direct spoken reply to a complex question. Use `ask` for Groq intent classification and optional action proposals. /llm/process accepts the older input.text shape as well. |
 | POST /memory | JSON kind, title, optional date, related ID array and details object. Supply a stable request_id for retry-safe creation. It becomes the memory ID. |
 | GET /calendar | Optional session_id, start, end, q and kind. Inclusive YYYY-MM-DD dates. Returns date buckets and chips. |
-| PUT or DELETE /memory/{id} | PUT a full replacement including the current version and session_id. Stale versions return 409. DELETE uses session_id as a query parameter. |
+| PUT or DELETE /memory/{memory_id} | PUT a full replacement including the current version and session_id. Stale versions return 409. DELETE uses session_id as a query parameter. |
 | POST /shopping/scan | Multipart file, session_id, request_id, allow_cloud=true, lens=true or false. Groq vision and optional Lens run concurrently. Product extraction is fallible. Check the model code and price. |
 | POST /shopping/compare | JSON product and optional offers. No external calls. Only an exact style-code match with a positive saving can trigger a proposal. |
-| POST /actions/{id} | JSON session_id and status. Transition pending → approved → opened → verified, or cancel/fail. Approval returns a one-use handoff. Opened records an attempt. Verified requires an explicit user report. |
+| POST /actions/{action_id} | JSON session_id and status. Transition pending → approved → opened → verified, or cancel/fail. Approval returns a one-use handoff. Opened records an attempt. Verified requires an explicit user report. |
 | POST /camera/read | Multipart file. Uses Tesseract on Linux and Apple Vision on macOS. Returns an observation with no action. The server processes the image without sending it to a model or executing commands. |
 | POST /audio/transcribe | Multipart file, session_id and allow_cloud=true. Disabled unless ENABLE_AUDIO=1. Only for public, explicitly reviewed audio. Never enable as the default conversation path. |
 | GET /activity, GET /usage | Query session_id. Structural activity and per-provider billing respectively. Local turns remain on the phone. |
 | POST /audit, GET /audit | POST with session_id defaults to local duplicate detection. Add cloud=true and selected memory_ids for Groq review. GET pending proposals. |
-| POST /audit/{id} | JSON session_id and accept boolean. Revalidates versions before replacing duplicate links. This edits only the server copy. |
+| POST /audit/{review_id} | JSON session_id and accept boolean. Revalidates versions before replacing duplicate links. This edits only the server copy. |
 
-Requests are simple, short-lived HTTP calls. Do not retry billable POSTs automatically. request_id correlates provider calls, it does not deduplicate arbitrary prompts. One shared test token, one process and a single laptop are intentional POC limits. No multi-user security or always-on scheduler guarantees are implied.
+Requests are simple, short-lived HTTP calls. Do not retry billable POSTs automatically. request_id correlates provider calls, it does not deduplicate arbitrary prompts. App errors include `{"success":false,"error":"Check request fields."}` and may include a `fields` array. Refresh stale records after 409. Fix invalid input after 422. A 429 means slow down. A 502 indicates a provider error. Network and proxy failures may return non-JSON responses.
+
+## Live settings
+
+The EC2 demo uses Groq GPT-OSS 120B for reasoning, Whisper for approved audio, Qwen for product labels and Tesseract for posters. Check `GET /capabilities` at startup. Lens and scheduled review are currently off. The manual audit endpoint works. Keep the total upload below 9,000,000 bytes and send a content length. For Expo, let fetch set the multipart boundary.
 
 ## Memory and shopping
 
-Save a trip with a date in the next 21 days. Link a shopping item by placing the trip ID in related. Mark an item complete using details.done=true. Starting shopping mode returns the next trip, its open shopping items and unlinked items in reasons. The phone module can do this from local facts without a server round trip. Automatic mall detection is outside this backend.
+Save a trip with a date in the next 21 days. Link a shopping item by placing the trip ID in related. Mark an item complete using details.done=true. Starting shopping mode returns the next trip, up to five open items linked to that trip or unlinked items in reasons. The phone module can do this from local facts without a server round trip. Automatic mall detection is outside this backend.
 
 Use this wire format for each client-provided offer or each entry in the optional private runtime file offers.json. The file is an array of listings, reloadable without restarting. Replace the illustrative fields with real checks. A demo fixture always remains labeled as supplied data.
 

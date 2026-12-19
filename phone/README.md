@@ -5,11 +5,11 @@ Copy this folder into your app as `buddy/`. Keep the existing screens, camera an
 | What you need | Where to go |
 | --- | --- |
 | Expo `baseURL` | `https://52.206.197.86` |
-| Try a request | [Swagger UI](https://52.206.197.86/docs) → **Authorize** → paste just the Buddy token → **GET /api/v1/capabilities** → **Try it out** → **Execute** |
+| Try a request | [Swagger UI](https://52.206.197.86/docs) → **GET /api/v1/capabilities** → **Try it out** → **Execute** |
 | Read endpoint details | [ReDoc](https://52.206.197.86/redoc) or [download the OpenAPI schema](https://52.206.197.86/openapi.json) |
 | iPhone actions | [Install the two Shortcuts](SHORTCUTS.md) |
 
-Ask the backend owner for the **Buddy client token** separately. The Expo code adds the path prefix and bearer header. Provider keys stay on the server.
+**The live demo needs no token.** Copy the latest `buddy.js` if you used an earlier ZIP. The Expo code adds the path prefix automatically. Create a fresh session ID once per chat.
 
 ## Connect once per chat
 
@@ -25,7 +25,6 @@ const { connectBuddy } = require('./buddy')
 
 const buddy = await connectBuddy({
   baseURL: 'https://52.206.197.86',
-  token: buddyClientToken,
   session: conversationId, // 1–80 letters, digits, underscore or hyphen
   store: Storage, Speech, Linking
 })
@@ -94,6 +93,6 @@ The phone owns its saved facts. To opt into server-side indexing, call `await bu
 
 ## Direct API alternative
 
-Use the same base origin and `Authorization: Bearer <Buddy token>` for /api/v1. JSON responses have `{success, data, meta}`. API reference is at /docs. Do not forward every turn to /turn. The on-phone engine handles privacy, offline continuity and everyday requests before any network call.
+Use `https://52.206.197.86/api/v1` for direct HTTP calls to the public demo. A private local deployment also needs a Buddy token. JSON responses have `{success, data, meta}`. API reference is at /docs. Do not forward every turn to /turn. The on-phone engine handles privacy, offline continuity and everyday requests before any network call.
 
 References include [Expo SQLite storage](https://docs.expo.dev/versions/latest/sdk/sqlite/), [speech output](https://docs.expo.dev/versions/latest/sdk/speech/), [linking](https://docs.expo.dev/linking/into-other-apps/) and [iOS keyboard Dictation](https://support.apple.com/guide/iphone/dictate-text-iph2c0651d2/27/ios/27).

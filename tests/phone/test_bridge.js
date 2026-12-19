@@ -44,9 +44,10 @@ async function run(){
   assert.equal(calls.length,5)
   let uploads=0
   const mic=await connectBuddy({
-    baseURL:'https://unit.invalid',token:'unit-only',session:'voice-1',
+    baseURL:'https://unit.invalid',session:'voice-1',
     transport:async(url,options)=>{
       uploads++
+      assert(!('Authorization' in options.headers))
       assert.equal(url,'https://unit.invalid/api/v1/audio/transcribe')
       assert.equal(options.body.get('allow_cloud'),'true')
       assert.equal(options.body.get('session_id'),'voice-1')

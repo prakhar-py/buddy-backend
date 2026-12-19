@@ -2,7 +2,17 @@
 
 ## Ubuntu EC2 over HTTPS
 
-On 19 December 2026, 42 Python tests passed on both Ubuntu and macOS. The Expo library ran in Node against EC2. It handled 13 of 15 text turns locally. Live weather and Groq answered the other two. The session ledger estimated ₹0.0148689 at the configured exchange rate.
+On 19 December 2026 the Expo library ran in Node against the live EC2 demo without a token. Of 15 text turns, 13 ran locally, weather took 99 ms and Groq GPT-OSS 120B took 419 ms on the server. The two provider calls cost an estimated ₹0.0097254 at the configured exchange rate.
+
+The Expo client now uses `intent: "answer"` for spoken cloud replies. This avoids the action planner, which sometimes returned a label outside the requested schema. The planner remains available through `intent: "ask"`.
+
+| Live check | Result |
+| --- | --- |
+| Spoken replies over HTTP | All eight text requests succeeded. Median 362 ms between EC2 and Groq, 797 ms for the full HTTP call from the Mac. |
+| English / Hinglish / Hindi | 274 / 349 / 438 ms in the EC2 ledger. All three matched the requested language. |
+| Separate Bedrock Nova 2 Lite trial | 753 / 753 / 679 ms in the AWS playground with explicit language and reasoning off. No Bedrock code in the app. |
+
+The Bedrock console and the EC2 ledger use different timing boundaries. These are small samples of complete text replies. They exclude the phone microphone, audio playback and speech synthesis.
 
 Separate checks over HTTPS used a synthetic M4A clip and retail label. Whisper returned “Please turn on shopping mode.” Tesseract returned text with zero actions. Groq read ₹1,499. A linked trip and shopping item appeared together. Cloud review found a duplicate, and the API produced an approved Buddy Daily link. No shortcut ran on an iPhone.
 
