@@ -1,0 +1,19 @@
+.runtime/
+.env
+__pycache__/
+.venv/
+*.sqlite*
+*.key
+*.token
+.ruff_cache/
+
+# Machine-local settings and provider credentials
+.env.*
+!.env.example
+*.pem
+*.p12
+*.db
+*.db-*
+*.log
+.DS_Store
+node_modules/

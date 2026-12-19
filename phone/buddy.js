@@ -1,0 +1,176 @@
+'use strict'
+// Headless Expo adapter. Supply expo-sqlite/kv-store and a fetch implementation.
+// Keep one instance across connectivity changes. No native plugins required.
+const {decide}=require('./brain')
+const id=()=>Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,12)
+const isoDay=()=>{const d=new Date();return [d.getFullYear(),('0'+(d.getMonth()+1)).slice(-2),('0'+d.getDate()).slice(-2)].join('-')}
+const allowed=['Goa','Mumbai','Delhi','Bengaluru','Pune','Hyderabad','Chennai','Kolkata']
+const copy=x=>JSON.parse(JSON.stringify(x))
+
+async function createBuddy({baseURL,token,session='main',store,transport=globalThis.fetch}) {
+  if(!/^[a-zA-Z0-9_-]{1,80}$/.test(session)) throw Error('Invalid session ID')
+  const base=(baseURL||'').replace(/\/+$/,'')
+  if(base && !/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base))throw Error('Use HTTPS for the phone')
+  const key='buddy.v1.'+session
+  const saved=store && await store.getItem(key)
+  const state=saved?JSON.parse(saved):{brain:{facts:{}},chips:[],turns:[],uploaded:[]}
+  let pending=null, online=true
+  let writes=Promise.resolve()
+  async function save(){
+    if(store){
+      const data=JSON.stringify(state) // private is deliberately non-enumerable
+      writes=writes.catch(()=>{}).then(()=>store.setItem(key,data))
+      await writes
+    }
+  }
+  async function api(path,body,timeout=12000,form=false){
+    if(!online||!base||!token) throw Error('Phone offline or API not configured')
+    const ctrl=new AbortController()
+    const timer=setTimeout(()=>ctrl.abort(),timeout)
+    try {
+      const headers={Authorization:'Bearer '+token,'ngrok-skip-browser-warning':'1'}
+      if(body && !form)headers['Content-Type']='application/json'
+      const r=await transport(base+'/api/v1/'+path,{method:body?'POST':'GET',headers,signal:ctrl.signal,
+        body:body?(form?body:JSON.stringify({...body,session_id:session})):undefined})
+      if(!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Expected JSON from Buddy')
+      const envelope=await r.json()
+      if(!r.ok||!envelope.success) throw Error(envelope.error||'Request failed')
+      return envelope
+    } finally {clearTimeout(timer)}
+  }
+  function attach(chip){
+    const c={...chip,id:chip.id||id(),related:chip.related||[]}
+    if(c.kind==='shopping_item'){
+      const trip=[...state.chips].reverse().find(x=>x.kind==='trip')
+      if(trip)c.related=[trip.id]
+    }
+    state.chips=state.chips.filter(x=>x.id!==c.id)
+    state.chips.push(c)
+    return c
+  }
+  function view(){
+    const days={}
+    for(const chip of state.chips)(days[chip.date]||(days[chip.date]=[])).push(chip)
+    return copy(Object.keys(days).sort().map(date=>({date,chips:days[date]})))
+  }
+  async function finish(res,start,request_id,lang){
+    const elapsed=Date.now()-start
+    state.turns.push({request_id,language:lang,route:res.route,answer_ready_ms:elapsed,first_audio_ms:null})
+    await save()
+    return {...res,request_id,answer_ready_ms:elapsed}
+  }
+  async function speakTurn(text,lang='en',{allowReasoning=false,shareTrip=false,endedAt=Date.now()}={}){
+    const rid=id()
+    const start=endedAt
+    const short=text.trim().toLowerCase().replace(/[.!?।]+$/,'')
+    if(pending&&Date.now()-pending.created<90000 && /^(yes|yes please|ok|okay|haan|han|haan ji|हाँ|हां|no|nope|nahi|नहीं)$/.test(short)){
+      const yes=!/^(no|nope|nahi|नहीं)$/.test(short)
+      const result=await confirmAction(yes)
+      const reply=yes?{en:'Ready to review on the phone.',hi:'फ़ोन पर जाँच लें।',hinglish:'Phone par check kar lo.'}:
+        {en:'Cancelled.',hi:'रद्द कर दिया।',hinglish:'Cancel kar diya.'}
+      return finish({route:'phone',reply:reply[lang],...result},start,rid,lang)
+    }
+    pending=null
+    const r=decide(text,lang,state.brain)
+    const res={...r,route:'phone'}
+    if(r.chip&&!r.sensitive) res.chip=attach(r.chip)
+    if(r.intent==='shopping_start')res.reasons=copy(state.chips.filter(c=>['trip','shopping_item'].includes(c.kind)).slice(-4))
+    if(r.intent==='reminder'&&r.time){
+      pending={kind:'daily_reminder',time:r.time,created:Date.now()}
+      res.action={kind:'daily_reminder',time:r.time,requires_confirmation:true}
+    }
+    if(!r.sensitive && online && ((r.intent==='weather'&&allowed.includes(r.city))||
+         (r.intent==='complex'&&allowReasoning&&!/[0-9०-९]{4}/.test(text)))){
+      // Weather uses a city enum only. Free text requires explicit approval per turn.
+      const dest=state.brain.facts.destination
+      const context=shareTrip && allowed.includes(dest)?' (Trip destination: '+dest+')':''
+      const ask=r.intent==='weather'?{intent:'weather',city:r.city}:{intent:'ask',text:text+context}
+      try{
+        const response=await api('turn',{...ask,request_id:rid,language:lang},r.intent==='weather'?6800:12000)
+        res.route=response.meta.provider||'server'
+        res.reply=response.data.message
+        res.data=response.data
+        res.meta=response.meta
+        if(response.data.action)pending={...response.data.action,created:Date.now()}
+      }catch{res.route='phone_fallback';res.networkFailed=true}
+    }
+    if(r.intent==='complex'&&!allowReasoning){
+      res.needsApproval=true
+      if(online&&base) res.reply=lang==='hi'?'क्या मैं इस सवाल के लिए क्लाउड का उपयोग करूँ?':lang==='hinglish'?'Is sawaal ke liye cloud use karun?':'Can I send this question for deeper reasoning?'
+    }
+    return finish(res,start,rid,lang)
+  }
+  async function confirmAction(yes){
+    const proposal=pending
+    pending=null
+    if(!proposal||Date.now()-proposal.created>=90000)throw Error('No recent proposal')
+    if(!proposal.id){
+      if(!yes)return {status:'cancelled'}
+      const chip=attach({kind:'action',title:'Daily reminder · '+proposal.time+' · for review',date:isoDay()})
+      await save()
+      return {status:'approved',chip,handoff:{shortcut_name:'Buddy Daily',
+        url:'shortcuts://run-shortcut?name=Buddy%20Daily&input=text&text='+encodeURIComponent(proposal.time)}}
+    }
+    const {data}=await api('actions/'+proposal.id,{status:yes?'approved':'cancelled'})
+    return data
+  }
+  async function report(actionId,status){
+    if(!/^[a-z0-9_-]+$/i.test(actionId))throw Error('Invalid action')
+    const {data}=await api('actions/'+actionId,{status})
+    if(data.chip){attach(data.chip);await save()}
+    return data
+  }
+  async function product(request,start,rid){
+    pending=null
+    const {data,meta}=await request()
+    if(data.action)pending={...data.action,created:Date.now()}
+    // Neither a camera image nor a merchant title becomes an instruction.
+    if(data.product?.title)attach({kind:'product',date:isoDay(),title:data.product.title,
+      details:{price_paise:data.product.price_paise,sku:data.product.sku,source:data.source}})
+    return finish({...data,meta,reply:data.message,route:meta.provider||'server'},start,rid,'en')
+  }
+  function fileBody(uri){
+    const body=new FormData()
+    body.append('file',{uri,name:'capture.jpg',type:'image/jpeg'})
+    return body
+  }
+  function scan(uri,{publicCrop=false,lens=false}={}){
+    if(!publicCrop)throw Error('Review and approve a product-only crop first')
+    const rid=id(),form=fileBody(uri)
+    form.append('allow_cloud','true');form.append('lens',String(lens));form.append('session_id',session);form.append('request_id',rid)
+    return product(()=>api('shopping/scan',form,26000,true),Date.now(),rid)
+  }
+  function compare(item,offers=[]){
+    const rid=id()
+    return product(()=>api('shopping/compare',{product:item,offers,request_id:rid}),Date.now(),rid)
+  }
+  async function readPoster(uri){
+    pending=null
+    const {data}=await api('camera/read',fileBody(uri),25000,true)
+    return observation(data.text)
+  }
+  function observation(text){
+    pending=null
+    return {type:'observation',text,actions:[],trusted:false} // display, never feed into speakTurn
+  }
+  async function sync(ids){
+    // Explicit sharing only. Offline turns and private fields are never automatically replayed.
+    const chips=state.chips.filter(c=>ids.includes(c.id)&&!state.uploaded.includes(c.id)&&
+      ['trip','shopping_item','preference','note'].includes(c.kind))
+    for(const c of chips){
+      await api('memory',{request_id:c.id,title:c.title,kind:c.kind,date:c.date,related:c.related.filter(k=>state.uploaded.includes(k))})
+      state.uploaded.push(c.id);await save()
+    }
+    return chips.length
+  }
+  async function markFirstAudio(requestId,elapsedMs){
+    const entry=state.turns.find(t=>t.request_id===requestId)
+    if(entry&&Number.isFinite(elapsedMs)&&elapsedMs>=0&&entry.first_audio_ms==null){
+      entry.first_audio_ms=Math.round(elapsedMs);await save()
+    }
+  }
+  return {turn:speakTurn,calendar:view,confirm:confirmAction,report,readPoster,observation,scan,compare,sync,
+    markFirstAudio,localLog:()=>copy(state.turns),setOnline:value=>{online=!!value},
+    usage:async()=>(await api('usage?session_id='+encodeURIComponent(session))).data}
+}
+module.exports={createBuddy}
