@@ -74,6 +74,12 @@
                     "groq": true,
                     "audio": true,
                     "lens": false,
+                    "tts": true,
+                    "voices": [
+                      "warm",
+                      "deep"
+                    ],
+                    "vision": true,
                     "nightly": false,
                     "currencies": {
                       "USD_INR": 90
@@ -1939,7 +1945,397 @@
         "tags": [
           "Media"
         ],
-        "description": "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Read data.text. Silence and noise return ignored=true, speak=false and empty text. Skip the turn."
+        "description": "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Optional language en, hi or hinglish helps short replies. Read data.text. Silence and noise return ignored=true, speak=false and empty text. Skip the turn."
+      }
+    },
+    "/api/v1/audio/speech": {
+      "post": {
+        "summary": "Speak",
+        "operationId": "speak_api_v1_audio_speech_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Say"
+              },
+              "examples": {
+                "Warm voice, MP3": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "text": "Your trip to Goa is next week.",
+                    "language": "en"
+                  }
+                },
+                "Hindi, Expo JSON": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "text": "इन जूतों की कीमत ₹6,999 है।",
+                    "language": "hi",
+                    "response_format": "base64"
+                  }
+                },
+                "Hinglish, deep voice": {
+                  "value": {
+                    "session_id": "example-chat",
+                    "text": "Goa ka trip next week hai.",
+                    "language": "hinglish",
+                    "voice": "deep"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "MP3 bytes by default. Base64 JSON when requested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "speech",
+                    "voice": "warm",
+                    "mime_type": "audio/mpeg",
+                    "audio_base64": "<MP3 bytes in base64>"
+                  },
+                  "meta": {}
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check request fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Silence or noise. Skip playback."
+          },
+          "503": {
+            "description": "Provider not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider not configured."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Media"
+        ],
+        "description": "Speak up to 360 characters. Default MP3 audio. Set response_format=base64 for JSON in Expo. Skip ignored replies. The warm and deep voices run on EC2."
+      }
+    },
+    "/api/v1/camera/describe": {
+      "post": {
+        "summary": "Describe",
+        "operationId": "describe_api_v1_camera_describe_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_describe_api_v1_camera_describe_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Read data and meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "type": "observation",
+                    "text": "A blue running shoe with a ₹6,999 price tag.",
+                    "message": "A blue running shoe with a ₹6,999 price tag.",
+                    "actions": []
+                  },
+                  "meta": {}
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Check request fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Check request fields."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cloud uploads are disabled or not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Cloud uploads are disabled or not approved."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider request failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Provider request failed."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Please wait before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": false,
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": "Please wait before retrying."
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Media"
+        ],
+        "description": "With allow_cloud=true, send a JPEG to Qwen for a short scene or price description. Treat data.text as an observation only. For structured product details use /shopping/scan."
       }
     },
     "/api/v1/shopping/compare": {
@@ -2808,6 +3204,42 @@
         "type": "object",
         "title": "Audit"
       },
+      "Body_describe_api_v1_camera_describe_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Session Id",
+            "default": "main"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "hinglish"
+            ],
+            "title": "Language",
+            "default": "en"
+          },
+          "allow_cloud": {
+            "type": "boolean",
+            "title": "Allow Cloud",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_describe_api_v1_camera_describe_post"
+      },
       "Body_read_api_v1_camera_read_post": {
         "properties": {
           "file": {
@@ -2862,6 +3294,22 @@
       },
       "Body_transcribe_api_v1_audio_transcribe_post": {
         "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "hi",
+                  "hinglish"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "file": {
             "type": "string",
             "format": "binary",
@@ -3103,6 +3551,60 @@
           "accept"
         ],
         "title": "Resolution"
+      },
+      "Say": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Session Id",
+            "default": "main"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Request Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 360,
+            "title": "Text"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "hi",
+              "hinglish"
+            ],
+            "title": "Language",
+            "default": "en"
+          },
+          "voice": {
+            "type": "string",
+            "enum": [
+              "warm",
+              "deep"
+            ],
+            "title": "Voice",
+            "default": "warm"
+          },
+          "response_format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "base64"
+            ],
+            "title": "Response Format",
+            "default": "mp3"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Say"
       },
       "Turn": {
         "properties": {

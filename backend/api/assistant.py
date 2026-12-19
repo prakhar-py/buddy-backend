@@ -10,7 +10,7 @@ from pydantic import Field
 
 from backend import inr, speech
 from backend.api.common import ID, TIME, Base, Lang, guard, ok
-from backend.integrations import groq, shortcuts, weather
+from backend.integrations import groq, shortcuts, tts, weather
 from backend.storage import actions, chat, database, memory
 from backend.storage import usage as ledger
 
@@ -26,6 +26,9 @@ def capabilities():
             "currencies": {"USD_INR": float(os.getenv("USD_INR", "90"))},
             "weather_cities": list(weather.CITIES),
             "shortcuts": ["Buddy Offer", "Buddy Daily"],
+            "tts": tts.enabled(),
+            "voices": list(tts.VOICES) if tts.enabled() else [],
+            "vision": bool(os.getenv("GROQ_API_KEY")),
             "audio": os.getenv("ENABLE_AUDIO") == "1",
             "nightly": bool(os.getenv("NIGHTLY_SESSION")),
             "timezone": "Asia/Kolkata",

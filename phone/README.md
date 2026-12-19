@@ -49,6 +49,10 @@ Import `FlatList` and `Text` from `react-native`. Sensitive turns stay out of th
 
 For a scan or comparison display `result.product.price_display` directly. For example, `6999rs` becomes `₹6,999` and `price_paise` is `699900`. An unknown price has `price_display: null`. Show a rescan option. Use `best?.price_display` for the best offer and `savings_display` for savings.
 
+## Server voice
+
+The standard bridge uses the installed iPhone voice. For neural speech, pass a public reply to [POST /api/v1/audio/speech](../docs/API.md#speak-a-reply) and play the resulting MP3 with expo-audio. Keep phone playback for offline and private answers. General scene descriptions use `POST /api/v1/camera/describe` with a multipart file and `allow_cloud=true`. The existing scan helper uses the separate structured shopping route.
+
 ## Voice input and output
 
 Pass finalized keyboard dictation or local transcription to this function. Capture the end-of-speech timestamp at the end of the utterance when available. If you use keyboard dictation and only know when the user tapped Submit, label this as submit-to-speech time.

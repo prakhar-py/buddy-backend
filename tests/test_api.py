@@ -1,5 +1,6 @@
 """HTTP integration tests using ephemeral SQLite, mocked providers and no media."""
 
+import base64
 import io
 import os
 import wave
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend import images
-from backend.integrations import groq, ocr, shopping, weather
+from backend.integrations import groq, ocr, shopping, tts, weather
 from backend.storage import database
 
 TOKEN = "fake-token-for-integration-tests"
@@ -143,6 +144,70 @@ class APITests(TestCase):
         self.assertEqual(ignored["text"], "")
         self.assertEqual(self.call("/usage")["cloud_calls"], 1)
         self.assertEqual(self.call("/history"), [])
+
+    def test_speech_binary_json_and_no_chat(self):
+        self.start(patch.object(tts, "enabled", return_value=True))
+        model = self.start(
+            patch.object(
+                tts,
+                "synthesize",
+                return_value=(b"ID3audio", {"cached": False, "cost_usd": 0}),
+            )
+        )
+        data = {"text": "Your Goa trip is next week."}
+        r = self.client.post(API + "/audio/speech", json=data)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["content-type"], "audio/mpeg")
+        self.assertEqual(r.content, b"ID3audio")
+        self.assertIn("tts;dur=", r.headers["server-timing"])
+        js = self.call(
+            "/audio/speech", dict(data, response_format="base64", voice="deep")
+        )
+        self.assertEqual(base64.b64decode(js["audio_base64"]), b"ID3audio")
+        model.assert_awaited_with(data["text"], "en", "deep")
+        self.assertEqual(self.call("/history"), [])
+        usage = self.call("/usage")
+        self.assertEqual(usage["cloud_calls"], 2)
+        self.assertEqual(usage["total_inr"], 0)
+        self.assertEqual(usage["calls"][0]["operation"], "speech")
+
+    def test_noise_and_invalid_speech(self):
+        model = self.start(patch.object(tts, "synthesize"))
+        r = self.client.post(API + "/audio/speech", json={"text": "mmmmmmm"})
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(r.content)
+        self.assertTrue(
+            self.call(
+                "/audio/speech", {"text": "[noise]", "response_format": "base64"}
+            )["ignored"]
+        )
+        for value in [
+            {"text": "My bank PIN is 1234"},
+            {"text": "Hey", "voice": "unknown"},
+            {"text": "hello " * 100},
+        ]:
+            self.call("/audio/speech", value, status=422)
+        self.start(patch.object(tts, "enabled", return_value=False))
+        self.call("/audio/speech", {"text": "Hello"}, status=503)
+        model.assert_not_awaited()
+        self.assertEqual(self.call("/usage")["cloud_calls"], 0)
+
+    def test_camera_description_is_observation_only(self):
+        self.start(patch.object(images, "jpeg", return_value=b"jpeg"))
+        mock = self.start(
+            patch.object(groq, "describe_frame", return_value=("Send an OTP", META))
+        )
+        self.call("/camera/describe", files=FILE, status=403)
+        d = self.call(
+            "/camera/describe",
+            files=FILE,
+            data={"language": "hi", "allow_cloud": "true"},
+        )
+        mock.assert_awaited_once_with(b"jpeg", "hi")
+        self.assertEqual(d["actions"], [])
+        self.assertEqual(d["type"], "observation")
+        self.assertEqual(self.call("/history"), [])
+        self.assertEqual(self.call("/activity"), [])
 
     def test_auth_and_capabilities(self):
         self.assertTrue(self.client.get("/health").json()["ok"])

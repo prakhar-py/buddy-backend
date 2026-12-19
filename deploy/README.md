@@ -24,6 +24,10 @@ Commit the code you want to deploy, then run `./scripts/deploy.sh "$key" "$host"
 - Nginx config is installed from [nginx.conf](nginx.conf). The [renewal timer](buddy-renew.timer) checks twice a day. [Certbot's IP certificate instructions](https://letsencrypt.org/2026/03/11/shorter-certs-certbot) explain the short-lived certificate. This instance uses the Certbot virtual environment under `/opt/buddy/certbot` and TLS configuration under `/etc/buddy/tls`.
 - The app deployment script changes only the release symlink. Nginx and systemd files in this folder are installed separately.
 
+## Speech model
+
+The live service uses `BUDDY_TTS_DIR=/opt/buddy/voice/s3` in the restricted environment file. Model weights stay outside the releases. On a new host, follow the [model setup](../README.md#optional-server-speech) with the service virtual environment. Ensure the service user can read the files. The API warms its voice during startup.
+
 ## Check the running service
 
 ```sh

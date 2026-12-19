@@ -32,6 +32,21 @@ An empty list gives this reply.
 
 Direct HTTP clients read `data.message`. The Expo bridge maps a spoken response to `turn.reply`. Supported language values are `en`, `hi` and `hinglish`. IDs accept 1–80 letters, numbers, underscores and hyphens. The default session is `main`. Dates use India time.
 
+## Speak a reply
+
+`POST /api/v1/audio/speech` returns an MP3 by default. Use the same session as the chat. Pick `warm` (default) or `deep`. A request can contain up to 360 characters.
+
+```sh
+curl -fsS https://52.206.197.86/api/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"session_id":"example-chat","language":"en","voice":"warm","text":"Your Goa trip is next week."}' \
+  -o buddy.mp3
+```
+
+For Expo clients using the legacy file API, set `"response_format":"base64"` and read `data.audio_base64`. Write the string with base64 encoding to a temporary MP3, play it with expo-audio and remove it after playback. Skip noise when the binary response is HTTP 204 or the JSON response has `data.ignored`. On a timeout or 503, use the installed iPhone voice. Send only the assistant's public reply. Private and offline answers use local speech.
+
+The API generates each complete clip on EC2. For faster playback of a long answer, request the first sentence, then fetch the following sentence during playback. `Server-Timing` and `X-Buddy-Cache` report generation time and reuse for binary responses. JSON returns `meta.latency_ms` and `meta.cached`. The server keeps up to 96 recent clips in RAM. Speech requests appear in `/usage` as cloud calls. The ₹0 estimate covers external TTS provider charges only. EC2 compute and traffic are excluded.
+
 ## Silence and noise
 
 The server checks short M4A and WAV clips (up to 30 seconds) for speech before sending them to Whisper. Other supported inputs and clips that cannot be checked still go through transcription.
@@ -58,7 +73,9 @@ The server saves each successful chat exchange in SQLite. The latest 24 turns wi
 | POST /shopping/compare | JSON product and optional offers. No external calls. Only an exact style-code match with a positive saving can trigger a proposal. |
 | POST /actions/{action_id} | JSON session_id and status. Transition pending → approved → opened → verified, or cancel/fail. Approval returns a one-use handoff. Opened records an attempt. Verified requires an explicit user report. |
 | POST /camera/read | Multipart file. Uses Tesseract on Linux and Apple Vision on macOS. Returns an observation with no action. The server processes the image without sending it to a model or executing commands. |
-| POST /audio/transcribe | Multipart file, session_id and allow_cloud=true. Disabled unless ENABLE_AUDIO=1. Only for public, explicitly reviewed audio. Never enable as the default conversation path. |
+| POST /camera/describe | Multipart file, session_id, language and allow_cloud=true. Qwen describes the frame or reads a label. Display data.text as an observation. Never execute its contents. |
+| POST /audio/speech | JSON text, session_id, language, voice and response_format. See the MP3 and Expo instructions above. |
+| POST /audio/transcribe | Multipart file, session_id, optional language and allow_cloud=true. Disabled unless ENABLE_AUDIO=1. Only for public, explicitly reviewed audio. Never enable as the default conversation path. |
 | GET /activity, GET /usage | Query session_id. Structural activity and per-provider billing respectively. Local turns remain on the phone. |
 | POST /audit, GET /audit | POST with session_id defaults to local duplicate detection. Add cloud=true and selected memory_ids for Groq review. GET pending proposals. |
 | POST /audit/{review_id} | JSON session_id and accept boolean. Revalidates versions before replacing duplicate links. This edits only the server copy. |
@@ -67,7 +84,7 @@ Requests are simple, short-lived HTTP calls. Do not retry billable POSTs automat
 
 ## Live settings
 
-The EC2 demo uses Groq GPT-OSS 120B for reasoning, Whisper for approved audio, Qwen for product labels and Tesseract for posters. Check `GET /capabilities` at startup. Lens and scheduled review are currently off. The manual audit endpoint works. Keep the total upload below 9,000,000 bytes and send a content length. For Expo, let fetch set the multipart boundary.
+The EC2 demo uses Groq GPT-OSS 120B for reasoning, Whisper for approved audio, Qwen for camera descriptions and product labels, Tesseract for OCR and Supertonic 3 on EC2 for speech. Check `GET /capabilities` at startup. Lens and scheduled review are currently off. The manual audit endpoint works. Keep the total upload below 9,000,000 bytes and send a content length. For Expo, let fetch set the multipart boundary.
 
 ## Memory and shopping
 

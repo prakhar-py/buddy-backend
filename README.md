@@ -2,7 +2,7 @@
 
 [Expo setup](phone/README.md) · [Try the live API](https://52.206.197.86/docs) · [Read the API guide](docs/API.md) · [Run on EC2](deploy/README.md)
 
-The Expo client handles common questions and saved facts on the phone. The FastAPI service handles Groq reasoning, transcription, product scans, weather and optional memory sync. The offline client uses an intent classifier and slots. It has no embedded generative model.
+The Expo client handles common questions and saved facts on the phone. The FastAPI service handles Groq reasoning, transcription, speech playback, camera descriptions, product scans, weather and optional memory sync. The offline client uses an intent classifier and slots. It has no embedded generative model.
 
 ## Connect the app
 
@@ -39,6 +39,18 @@ Open [local Swagger](http://127.0.0.1:8000/docs) and use **Authorize**. In a sec
 | [deploy](deploy/) | Nginx, systemd and HTTPS renewal |
 | [docs](docs/) | [HTTP examples](docs/API.md), [live schema snapshot](docs/openapi.json) and [test results](docs/CHECKS.md) |
 | [tests](tests/) | Python tests and Node tests for the phone library |
+
+## Optional server speech
+
+The live endpoint is [documented here](docs/API.md#speak-a-reply). To run it on another machine, activate the API virtual environment and install the [Supertonic 3 model](https://huggingface.co/Supertone/supertonic-3) outside the checkout. Review the model's [OpenRAIL license](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). The setup downloads about 383 MiB of assets.
+
+```sh
+export BUDDY_TTS_DIR="$HOME/.local/share/buddy/supertonic-3"
+./scripts/setup-voice.sh
+./run.sh
+```
+
+Keep the same variable set at startup. Check `GET /api/v1/capabilities` for `tts` and `voices`. The rest of the service works without the optional speech pack.
 
 ## Verify
 

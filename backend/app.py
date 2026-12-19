@@ -22,7 +22,7 @@ from backend.api import assistant, audit, media
 from backend.api import memory as memory_api
 from backend.api import shopping as shopping_api
 from backend.api.documentation import BuddyAPI
-from backend.integrations import groq, shopping, shortcuts, weather
+from backend.integrations import groq, shopping, shortcuts, tts, weather
 from backend.storage import database
 
 
@@ -31,6 +31,16 @@ async def lifespan(app):
     app.state.token = config.load_config()
     app.state.limiter = deque()
     database.init()
+    if tts.enabled():
+        try:
+            await tts.synthesize("Shopping mode is on.", "en", "warm")
+        except Exception:
+            # An optional voice pack must not bring down chat.
+            import logging
+
+            logging.getLogger("uvicorn.error").warning(
+                "Could not warm the speech model."
+            )
     task = (
         asyncio.create_task(audit.nightly()) if os.getenv("NIGHTLY_SESSION") else None
     )

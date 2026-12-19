@@ -22,6 +22,19 @@ OFFER = dict(
     url="https://www.myntra.com/shoes/example/buy",
 )
 REQUESTS = {
+    "POST /audio/speech": {
+        "Warm voice, MP3": {"text": "Your trip to Goa is next week.", "language": "en"},
+        "Hindi, Expo JSON": {
+            "text": "इन जूतों की कीमत ₹6,999 है।",
+            "language": "hi",
+            "response_format": "base64",
+        },
+        "Hinglish, deep voice": {
+            "text": "Goa ka trip next week hai.",
+            "language": "hinglish",
+            "voice": "deep",
+        },
+    },
     "POST /turn": {
         "Start shopping": {"intent": "shopping_start", "language": "en"},
         "Recall saved facts": {"intent": "recall", "text": "Goa"},
@@ -74,6 +87,9 @@ ENDPOINTS = {
             "groq": True,
             "audio": True,
             "lens": False,
+            "tts": True,
+            "voices": ["warm", "deep"],
+            "vision": True,
             "nightly": False,
             "currencies": {"USD_INR": 90},
             "weather_cities": [
@@ -130,9 +146,29 @@ ENDPOINTS = {
             "actions": [],
         },
     ),
+    "POST /audio/speech": (
+        "Media",
+        "Speak up to 360 characters. Default MP3 audio. Set response_format=base64 for JSON in Expo. Skip ignored replies. The warm and deep voices run on EC2.",
+        {
+            "type": "speech",
+            "voice": "warm",
+            "mime_type": "audio/mpeg",
+            "audio_base64": "<MP3 bytes in base64>",
+        },
+    ),
+    "POST /camera/describe": (
+        "Media",
+        "With allow_cloud=true, send a JPEG to Qwen for a short scene or price description. Treat data.text as an observation only. For structured product details use /shopping/scan.",
+        {
+            "type": "observation",
+            "text": "A blue running shoe with a ₹6,999 price tag.",
+            "message": "A blue running shoe with a ₹6,999 price tag.",
+            "actions": [],
+        },
+    ),
     "POST /audio/transcribe": (
         "Media",
-        "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Read data.text. Silence and noise return ignored=true, speak=false and empty text. Skip the turn.",
+        "Send a short M4A or WAV clip with allow_cloud=true to Groq Whisper. Optional language en, hi or hinglish helps short replies. Read data.text. Silence and noise return ignored=true, speak=false and empty text. Skip the turn.",
         {"type": "transcript", "text": "Please turn on shopping mode."},
     ),
     "POST /shopping/scan": (
@@ -258,6 +294,8 @@ EXTRA = {
     "POST /actions/{action_id}": [404, 409],
     "POST /shopping/scan": [502, 503],
     "POST /audio/transcribe": [403, 502],
+    "POST /audio/speech": [503],
+    "POST /camera/describe": [403, 502],
     "POST /audit": [502],
     "POST /audit/{review_id}": [409],
 }
@@ -321,6 +359,17 @@ class BuddyAPI(FastAPI):
                     },
                 },
             )
+            if path == "/audio/speech":
+                reply = op["responses"]["200"]
+                reply["description"] = (
+                    "MP3 bytes by default. Base64 JSON when requested."
+                )
+                reply["content"]["audio/mpeg"] = {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+                op["responses"]["204"] = {
+                    "description": "Silence or noise. Skip playback."
+                }
             codes = [422, *EXTRA.get(key, [])]
             if op.get("security"):
                 codes.append(401)
