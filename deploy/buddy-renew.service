@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew Buddy IP TLS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/buddy/certbot/bin/certbot renew --quiet --cert-name buddy-ip --config-dir /etc/buddy/tls --work-dir /var/lib/buddy-certbot --logs-dir /var/log/buddy-certbot --deploy-hook "/usr/bin/systemctl reload nginx"

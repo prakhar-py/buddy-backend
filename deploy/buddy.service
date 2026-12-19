@@ -1,0 +1,31 @@
+[Unit]
+Description=Buddy assistant API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=buddy
+Group=buddy
+WorkingDirectory=/opt/buddy/current
+Environment=BUDDY_DATA_DIR=/var/lib/buddy
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/buddy/buddy.env
+ExecStart=/opt/buddy/venv/bin/python -u server.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StateDirectory=buddy
+StateDirectoryMode=0700
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

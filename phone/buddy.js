@@ -134,6 +134,16 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
     body.append('file',{uri,name:'capture.jpg',type:'image/jpeg'})
     return body
   }
+  async function transcribe(uri,{allowCloud=false}={}){
+    if(!allowCloud)throw Error('Approve sending this recording to Groq first')
+    if(!uri)throw Error('Supply an M4A recording URI')
+    const form=new FormData()
+    form.append('file',{uri,name:'clip.m4a',type:'audio/mp4'})
+    form.append('allow_cloud','true')
+    form.append('session_id',session)
+    const {data}=await api('audio/transcribe',form,30000,true)
+    return data.text
+  }
   function scan(uri,{publicCrop=false,lens=false}={}){
     if(!publicCrop)throw Error('Review and approve a product-only crop first')
     const rid=id(),form=fileBody(uri)
@@ -169,7 +179,7 @@ async function createBuddy({baseURL,token,session='main',store,transport=globalT
       entry.first_audio_ms=Math.round(elapsedMs);await save()
     }
   }
-  return {turn:speakTurn,calendar:view,confirm:confirmAction,report,readPoster,observation,scan,compare,sync,
+  return {turn:speakTurn,calendar:view,confirm:confirmAction,report,transcribe,readPoster,observation,scan,compare,sync,
     markFirstAudio,localLog:()=>copy(state.turns),setOnline:value=>{online=!!value},
     usage:async()=>(await api('usage?session_id='+encodeURIComponent(session))).data}
 }

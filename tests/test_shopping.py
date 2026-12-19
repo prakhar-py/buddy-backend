@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import httpx
 
-from shopping import (
+from backend.integrations.shopping import (
     ShoppingError,
     compare,
     lens,
@@ -15,7 +15,6 @@ from shopping import (
     search_links,
     upload_image,
 )
-
 
 PRODUCT = {
     "brand": "Puma",
@@ -130,7 +129,7 @@ class LensTest(unittest.IsolatedAsyncioTestCase):
         self.enter_patch(patch.dict(os.environ, SERPAPI_API_KEY=self.key))
         self.enter_patch(
             patch(
-                "shopping.httpx.AsyncClient",
+                "backend.integrations.shopping.httpx.AsyncClient",
                 side_effect=lambda **kw: client(
                     transport=httpx.MockTransport(handler), **kw
                 ),

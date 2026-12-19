@@ -1,6 +1,6 @@
 'use strict'
 const assert = require('node:assert/strict')
-const { decide } = require('./brain')
+const { decide } = require('../../phone/brain')
 const clock = new Date(2026,11,29,16,27).getTime()
 const session = () => ({facts:{},topic:'',now:clock})
 const state = session()

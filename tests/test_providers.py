@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-import providers as p
+from backend.integrations import groq as p
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):

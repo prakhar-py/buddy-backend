@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-import weather
+from backend.integrations import weather
 
 
 class WeatherTests(IsolatedAsyncioTestCase):

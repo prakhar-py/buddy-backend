@@ -16,4 +16,5 @@ if [ "${1:-}" = "--token" ]; then
   cat "$BUDDY_DATA_DIR/client.token"
   exit
 fi
+if [ "${1:-}" = "--prepare-ocr" ]; then exec python3 -m backend.integrations.ocr; fi
 exec python3 -u server.py "$@"

@@ -1,18 +1,19 @@
-"""Optional macOS Vision OCR. Run python3 ocr.py to compile before first use."""
+"""Read text on the server using Apple Vision on macOS or Tesseract on Linux."""
 
 import asyncio
 import hashlib
 import os
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
+
+from backend.config import folder
 
 
 class OCRError(Exception):
     """Display-safe OCR error."""
 
 
-OCROrror = OCRError
 _LOCK = asyncio.Lock()
 _HOME = Path(__file__).resolve().parent
 _SOURCE = _HOME / "OCR.swift"
@@ -21,7 +22,7 @@ _SOURCE = _HOME / "OCR.swift"
 async def _run(*args, data=b"", timeout):
     # No shell, file input, provider credentials or diagnostic logs.
     env = {k: os.environ[k] for k in ("HOME", "TMPDIR", "LANG") if k in os.environ}
-    env["PATH"] = "/usr/bin:/bin"
+    env.update(PATH="/usr/bin:/bin", OMP_THREAD_LIMIT="2")
     proc = await asyncio.create_subprocess_exec(
         *args,
         stdin=asyncio.subprocess.PIPE,
@@ -40,18 +41,26 @@ async def _run(*args, data=b"", timeout):
         await proc.wait()
         if isinstance(exc, asyncio.CancelledError):
             raise
-        raise OCRError(
-            "Mac OCR timed out. Try a smaller image or precompile with python3 ocr.py."
-        ) from None
+        raise OCRError("OCR timed out. Try a smaller image.") from None
     return proc.returncode, output
 
 
+def engine() -> str:
+    if sys.platform == "linux":
+        return "tesseract"
+    if sys.platform == "darwin":
+        return "mac_vision"
+    raise OCRError("OCR requires Linux or macOS.")
+
+
+async def command():
+    if engine() == "tesseract":
+        return ("/usr/bin/tesseract", "stdin", "stdout", "-l", "eng+hin", "--psm", "6")
+    return (await _binary(),)
+
+
 async def _binary():
-    if sys.platform != "darwin":
-        raise OCRError("Local OCR requires macOS and Apple Command Line Tools.")
-    root = (
-        Path(os.getenv("BUDDY_DATA_DIR") or (_HOME / ".runtime")).expanduser().resolve()
-    )
+    root = folder()
     directory = root / "ocr"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if (
@@ -89,24 +98,26 @@ async def read_text(image: bytes) -> str:
         raise OCRError("Supply a JPEG or PNG up to 6 MB.")
     try:
         async with _LOCK:
-            executable = await _binary()
-            status, result = await _run(executable, data=image, timeout=20)
+            status, result = await _run(*await command(), data=image, timeout=20)
     except OSError:
-        raise OCRError(
-            "Mac OCR unavailable. Check the compiler and private cache directory."
-        ) from None
-    if status == 2:
-        raise OCRError(
-            "Invalid or oversized image. Supply a JPEG or PNG up to 50 megapixels."
-        )
+        raise OCRError("OCR unavailable. Check the OCR installation.") from None
     if status:
-        raise OCRError("Vision could not read this image. Try a clearer crop.")
-    return result.decode("utf-8").strip()
+        raise OCRError("Could not read this image. Try a clearer crop.")
+    return result.decode("utf-8").strip()[:8000]
+
+
+async def prepare():
+    if engine() == "tesseract":
+        status, result = await _run("/usr/bin/tesseract", "--list-langs", timeout=10)
+        if status or not {b"eng", b"hin"}.issubset(result.splitlines()):
+            raise OCRError("Install Tesseract and its English and Hindi language data.")
+    else:
+        await _binary()
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(_binary())
-        print("Mac OCR helper ready.")
+        asyncio.run(prepare())
+        print(f"OCR ready ({engine()}).")
     except (OCRError, OSError) as exc:
         raise SystemExit(str(exc)) from None

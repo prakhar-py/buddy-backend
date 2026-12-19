@@ -1,10 +1,21 @@
 # Buddy for Expo Go
 
-This is a headless assistant. Keep your existing camera, microphone, input and UI. Copy the folder next to your source files as `buddy`. It contains plain JavaScript compatible with React Native. There are no custom native dependencies.
+Copy this folder into your app as `buddy/`. Keep the existing screens, camera and microphone. The three JavaScript files handle routing, local memory, API calls and speech playback.
+
+| What you need | Where to go |
+| --- | --- |
+| Expo `baseURL` | `https://52.206.197.86` |
+| Try a request | [Swagger UI](https://52.206.197.86/docs) → **Authorize** → paste just the Buddy token → **GET /api/v1/capabilities** → **Try it out** → **Execute** |
+| Read endpoint details | [ReDoc](https://52.206.197.86/redoc) or [download the OpenAPI schema](https://52.206.197.86/openapi.json) |
+| iPhone actions | [Install the two Shortcuts](SHORTCUTS.md) |
+
+Ask the backend owner for the **Buddy client token** separately. The Expo code adds the path prefix and bearer header. Provider keys stay on the server.
 
 ## Connect once per chat
 
-Install the Expo Go modules with `npx expo install expo-sqlite expo-speech expo-linking`. The camera is your existing Expo camera. The API base is the HTTPS origin only, without /api/v1. Ask the backend owner for the temporary Buddy client token. Enter it at runtime. Never put the Groq key in an app bundle.
+```sh
+npx expo install expo-sqlite expo-speech expo-linking
+```
 
 ```js
 import Storage from 'expo-sqlite/kv-store'
@@ -13,7 +24,7 @@ import * as Linking from 'expo-linking'
 const { connectBuddy } = require('./buddy')
 
 const buddy = await connectBuddy({
-  baseURL: apiOrigin,
+  baseURL: 'https://52.206.197.86',
   token: buddyClientToken,
   session: conversationId, // 1–80 letters, digits, underscore or hyphen
   store: Storage, Speech, Linking
@@ -44,17 +55,28 @@ async function onFinalText(text, language, endedAt, approved = false) {
 - Weather sends only the supported city and language, even if the sentence has other words. Render `turn.data.source` linked to `turn.data.source_url` for attribution. Goa uses Panaji. Set `buddy.setOnline(false)` on a confirmed disconnect and true on reconnect. Failed requests return the local fallback. Never send camera text to turn.
 - `expo-audio` records audio. Offline transcription still needs keyboard Dictation in a supported language or a separate on-device speech implementation. Voice availability and offline dictation vary by iPhone settings. Avoid sending general microphone recordings to the server.
 
+### Optional online transcription
+
+If your app records an M4A clip with `expo-audio`, stop recording before you pass its URI. Use this only when the user approves sending the recording to Groq. For offline or sensitive turns, pass on-device dictation directly to `onFinalText`.
+
+```js
+async function onApprovedRecording(uri, language, endedAt) {
+  const text = await buddy.transcribe(uri, { allowCloud: true })
+  return onFinalText(text, language, endedAt)
+}
+```
+
 ## Camera, shopping and actions
 
 | User event | Integration |
 | --- | --- |
 | Arrived at the mall | Call `buddy.turn('Start shopping mode', lang)`. Render reply and `reasons` as tappable memory chips. This is a manual mode switch, with no geofencing. |
-| Product label approved | `await buddy.scan(photo.uri, { publicCrop: true, lens: true })` uses a cropped, nonprivate product label. The server sends it to Groq and uses Lens only if configured. Pass lens false for Groq only. |
+| Product label approved | `await buddy.scan(photo.uri, { publicCrop: true, lens: false })` uses a cropped, nonprivate product label. The server sends it to Groq and uses Lens only if configured. Lens is currently off on EC2. Use `lens: false` for Groq only. |
 | Manual price or corrected label | `await buddy.compare({title, brand, sku, price_paise}, offers)`. Omit offers for the server catalogue. Preview `best`, `savings_paise`, `source`, `warnings`, `search_links`, and `offers[].match`. Money is integer paise. |
 | Suggested action | If `result.action` exists, show review buttons. A direct follow-up “yes” or “no” through turn acts on the recent proposal. It expires after 90 seconds or an intervening turn. A button may instead call `const r = await buddy.confirm(true)` then `await buddy.open(r)`. Do one or the other, once. |
 | Retailer review | `open` reports an opened handoff to the API when possible. A separate user verification can call `buddy.report(r.id, 'verified')`. Never infer an order, cart change or schedule from opening another app. |
-| Daily reminder | The phone proposes a time and opens Buddy Daily after approval, even offline. It passes only HH:MM. Manual recurring setup on the iPhone is required. See SHORTCUTS.md. |
-| Poster or sign | `await buddy.readPoster(photo.uri)` uses Mac OCR and needs a connection to the server. Render only `result.text`. For a local OCR provider use `buddy.observation(text)`. These cannot invoke commands. |
+| Daily reminder | The phone proposes a time and opens Buddy Daily after approval, even offline. It passes only HH:MM. Manual recurring setup on the iPhone is required. See [Shortcuts setup](SHORTCUTS.md). |
+| Poster or sign | `await buddy.readPoster(photo.uri)` uses server OCR and needs a connection. Render only `result.text`. For a local OCR provider use `buddy.observation(text)`. These cannot invoke commands. |
 
 Always await the active turn before starting another. For photos use `takePictureAsync({quality:0.65})` or equivalent. Send JPEG under 8 MB and avoid faces, screens and unrelated text. Catch camera and action errors and let the user retry. Price scans go to a separate endpoint from poster reading.
 

@@ -1,7 +1,7 @@
 import unittest
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from actions import ActionError, make_handoff
+from backend.integrations.shortcuts import ActionError, make_handoff
 
 
 class HandoffTest(unittest.TestCase):

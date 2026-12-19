@@ -1,17 +1,18 @@
 """Exercise the real SQLite store in a new, isolated directory for every test."""
 
+import os
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
 
-import storage as s
-from actions import make_handoff
+from backend import config
+from backend.integrations.shortcuts import make_handoff
+from backend.storage import actions, database, memory, usage
 
 
 class StorageTests(IsolatedAsyncioTestCase):
@@ -19,15 +20,15 @@ class StorageTests(IsolatedAsyncioTestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.config = {"BUDDY_DATA_DIR": temp.name, "USD_INR": "100"}
-        self.now = datetime(2027, 4, 6, 14, 30, tzinfo=s.IST)
+        self.now = datetime(2027, 4, 6, 14, 30, tzinfo=database.IST)
         for edit in (
-            patch.object(s, "os", SimpleNamespace(getenv=self.config.get)),
-            patch.object(s, "clock", side_effect=lambda: self.now),
+            patch.dict(os.environ, self.config),
+            patch.object(database, "clock", side_effect=lambda: self.now),
         ):
             edit.start()
             self.addCleanup(edit.stop)
-        self.assertEqual(s.folder(), Path(temp.name).resolve())
-        s.init()
+        self.assertEqual(config.folder(), Path(temp.name).resolve())
+        database.init()
         self.today = self.now.date()
         self.sid = "alice"
 
@@ -38,8 +39,8 @@ class StorageTests(IsolatedAsyncioTestCase):
         self.assertEqual(outcome.exception.status_code, code)
 
     def put(self, name, kind="note", sid="alice", day=None, **options):
-        with s.db() as c:
-            return s.upsert(c, sid, kind, name, day or self.today, **options)
+        with database.db() as c:
+            return memory.upsert(c, sid, kind, name, day or self.today, **options)
 
     def test_linked_trip_retries_update_and_forget(self):
         arrival = self.today + timedelta(days=7)
@@ -47,9 +48,11 @@ class StorageTests(IsolatedAsyncioTestCase):
         args = {"related": [trip["id"]], "i": "item-1"}
         item = self.put("Sweatshirt", "shopping_item", **args)
         self.assertEqual(item, self.put("Sweatshirt", "shopping_item", **args))
-        self.assertEqual(len(s.history(self.sid)), 2)
-        self.assertEqual(s.shopping_context(self.sid), [trip, item])
-        self.assertEqual(s.memories(self.sid, arrival, arrival, "GOA", "trip"), [trip])
+        self.assertEqual(len(database.history(self.sid)), 2)
+        self.assertEqual(memory.shopping_context(self.sid), [trip, item])
+        self.assertEqual(
+            memory.memories(self.sid, arrival, arrival, "GOA", "trip"), [trip]
+        )
         changed = self.put(
             "Sweatshirt", "shopping_item", expected=1, details={"done": True}, **args
         )
@@ -58,16 +61,16 @@ class StorageTests(IsolatedAsyncioTestCase):
             "Sweatshirt", "shopping_item", expected=1, details={"done": True}, **args
         )
         self.assertEqual(replay, changed)
-        self.assertEqual(s.shopping_context(self.sid), [trip])
+        self.assertEqual(memory.shopping_context(self.sid), [trip])
         with self.error(409):
             self.put("Overwrite", "shopping_item", expected=1, **args)
-        self.assertEqual(len(s.history(self.sid)), 3)
-        with s.db() as c:
-            s.forget(c, self.sid, trip["id"])
-            remaining = s.one(c, self.sid, item["id"])
+        self.assertEqual(len(database.history(self.sid)), 3)
+        with database.db() as c:
+            memory.forget(c, self.sid, trip["id"])
+            remaining = memory.one(c, self.sid, item["id"])
         self.assertEqual(remaining["related"], [])
         self.assertEqual(remaining["version"], 3)
-        self.assertEqual(s.shopping_context(self.sid), [])
+        self.assertEqual(memory.shopping_context(self.sid), [])
         with self.error(404):
             self.put("Resurrect", i=trip["id"], expected=1)
         with self.error(422):
@@ -77,27 +80,31 @@ class StorageTests(IsolatedAsyncioTestCase):
         self.put("Private trip", "trip", i="trip-A")
         with self.error(404):
             self.put("Foreign link", sid="bob", related=["trip-A"])
-        with self.error(404), s.db() as c:
-            s.forget(c, "bob", "trip-A")
+        with self.error(404), database.db() as c:
+            memory.forget(c, "bob", "trip-A")
         self.put("Separate record", sid="bob", i="trip-A")
-        action = s.propose(self.sid, "daily_reminder", {"time": "17:00"})
+        action = actions.propose(self.sid, "daily_reminder", {"time": "17:00"})
         with self.error(404):
-            s.transition("bob", action["id"], "approved", make_handoff)
-        self.assertEqual([r["title"] for r in s.memories(self.sid)], ["Private trip"])
-        self.assertEqual([r["title"] for r in s.memories("bob")], ["Separate record"])
-        self.assertEqual(len(s.history("bob")), 1)
-        self.assertEqual(s.shopping_context("bob"), [])
+            actions.transition("bob", action["id"], "approved", make_handoff)
+        self.assertEqual(
+            [r["title"] for r in memory.memories(self.sid)], ["Private trip"]
+        )
+        self.assertEqual(
+            [r["title"] for r in memory.memories("bob")], ["Separate record"]
+        )
+        self.assertEqual(len(database.history("bob")), 1)
+        self.assertEqual(memory.shopping_context("bob"), [])
 
     def test_approval_required_and_replay_does_not_repeat_handoff(self):
         make = Mock(wraps=make_handoff)
-        action = s.propose(
+        action = actions.propose(
             self.sid, "daily_reminder", {"time": "17:00", "title": "Private"}
         )
         self.assertTrue(action["requires_confirmation"])
         self.assertNotIn("handoff", action)
 
         def step(status):
-            return s.transition(self.sid, action["id"], status, make)
+            return actions.transition(self.sid, action["id"], status, make)
 
         for invalid in ("opened", "verified"):
             with self.error(409):
@@ -108,7 +115,7 @@ class StorageTests(IsolatedAsyncioTestCase):
         self.assertNotIn("Private", approved["handoff"]["url"])
         self.assertTrue(step("approved")["replayed"])
         make.assert_called_once()
-        self.assertEqual(s.memories(self.sid), [])
+        self.assertEqual(memory.memories(self.sid), [])
         with self.error(409):
             step("verified")
         opened = step("opened")
@@ -118,27 +125,27 @@ class StorageTests(IsolatedAsyncioTestCase):
         self.assertEqual(verified["chip"]["details"]["time"], "17:00")
         self.assertEqual(verified["chip"]["details"]["state"], "verified")
         self.assertEqual(verified["chip"]["version"], 2)
-        self.assertEqual(s.memories(self.sid), [verified["chip"]])
+        self.assertEqual(memory.memories(self.sid), [verified["chip"]])
         self.assertTrue(step("verified")["replayed"])
         with self.error(409):
             step("cancelled")
-        self.assertNotIn("Private", str(s.history(self.sid)))
+        self.assertNotIn("Private", str(database.history(self.sid)))
 
     def test_superseded_cancelled_and_expired_actions(self):
         def propose():
-            return s.propose(self.sid, "daily_reminder", {"time": "17:00"})["id"]
+            return actions.propose(self.sid, "daily_reminder", {"time": "17:00"})["id"]
 
         original, current = propose(), propose()
         with self.error(409):
-            s.transition(self.sid, original, "approved", make_handoff)
-        s.transition(self.sid, current, "cancelled", make_handoff)
+            actions.transition(self.sid, original, "approved", make_handoff)
+        actions.transition(self.sid, current, "cancelled", make_handoff)
         with self.error(409):
-            s.transition(self.sid, current, "approved", make_handoff)
+            actions.transition(self.sid, current, "approved", make_handoff)
         overdue = propose()
         self.now += timedelta(minutes=16)
         with self.error(409):
-            s.transition(self.sid, overdue, "approved", make_handoff)
-        self.assertEqual(s.memories(self.sid), [])
+            actions.transition(self.sid, overdue, "approved", make_handoff)
+        self.assertEqual(memory.memories(self.sid), [])
 
     def pair(self):
         a, b = self.put("Same fact"), self.put("Same fact")
@@ -152,33 +159,35 @@ class StorageTests(IsolatedAsyncioTestCase):
     def test_review_relinks_once_only_on_acceptance(self):
         a, b, pair = self.pair()
         linked = self.put("Third record", related=[b["id"]])
-        proposals = s.review(self.sid, [a, b], [pair])
-        self.assertEqual(s.review(self.sid, [a, b], [pair]), proposals)
+        proposals = memory.review(self.sid, [a, b], [pair])
+        self.assertEqual(memory.review(self.sid, [a, b], [pair]), proposals)
         review = proposals[0]["id"]
-        self.assertEqual(len(s.memories(self.sid)), 3)
+        self.assertEqual(len(memory.memories(self.sid)), 3)
         with self.error(409):
-            s.resolve("bob", review, True)
-        self.assertEqual(s.resolve(self.sid, review, True)["status"], "accepted")
-        with s.db() as c:
-            self.assertEqual(s.one(c, self.sid, linked["id"])["related"], [a["id"]])
+            memory.resolve("bob", review, True)
+        self.assertEqual(memory.resolve(self.sid, review, True)["status"], "accepted")
+        with database.db() as c:
+            self.assertEqual(
+                memory.one(c, self.sid, linked["id"])["related"], [a["id"]]
+            )
             with self.error(404):
-                s.one(c, self.sid, b["id"])
+                memory.one(c, self.sid, b["id"])
         with self.error(409):
-            s.resolve(self.sid, review, True)
+            memory.resolve(self.sid, review, True)
 
     def test_review_reject_stale_and_conflicting(self):
         a, b, pair = self.pair()
-        rid = s.review(self.sid, [a, b], [pair])[0]["id"]
-        self.assertEqual(s.resolve(self.sid, rid, False)["status"], "rejected")
-        self.assertEqual(s.review(self.sid, [a, b], [pair]), [])
-        self.assertEqual(len(s.memories(self.sid)), 2)
+        rid = memory.review(self.sid, [a, b], [pair])[0]["id"]
+        self.assertEqual(memory.resolve(self.sid, rid, False)["status"], "rejected")
+        self.assertEqual(memory.review(self.sid, [a, b], [pair]), [])
+        self.assertEqual(len(memory.memories(self.sid)), 2)
         c, d, second = self.pair()
-        stale = s.review(self.sid, [c, d], [second])[0]["id"]
+        stale = memory.review(self.sid, [c, d], [second])[0]["id"]
         edited = self.put("Changed", i=d["id"], expected=1, details={"distinct": True})
         with self.error(409):
-            s.resolve(self.sid, stale, True)
-        self.assertEqual(s.review(self.sid, [c, edited], [second]), [])
-        self.assertEqual(len(s.memories(self.sid)), 4)
+            memory.resolve(self.sid, stale, True)
+        self.assertEqual(memory.review(self.sid, [c, edited], [second]), [])
+        self.assertEqual(len(memory.memories(self.sid)), 4)
 
     async def test_call_ledger_tracks_failed_unknown_and_free_costs(self):
         async def call(rid, cost):
@@ -188,7 +197,7 @@ class StorageTests(IsolatedAsyncioTestCase):
                 "output_tokens": 5,
                 "cached_input_tokens": 12,
             }
-            return await s.tracked(
+            return await usage.tracked(
                 self.sid,
                 rid,
                 "plan",
@@ -198,23 +207,23 @@ class StorageTests(IsolatedAsyncioTestCase):
             )
 
         _, first = await call("turn-1", 0.005)
-        self.config["USD_INR"] = "50"
+        os.environ["USD_INR"] = "50"
         await call("turn-2", 0)
-        ledger = s.billing(self.sid)
+        ledger = usage.billing(self.sid)
         self.assertEqual(ledger["total_inr"], 0.5)
         self.assertTrue(ledger["under_one_rupee"])
         self.assertEqual(ledger["calls"][0]["id"], first["call_id"])
         await call("turn-3", 0.01)
-        self.assertFalse(s.billing(self.sid)["under_one_rupee"])
+        self.assertFalse(usage.billing(self.sid)["under_one_rupee"])
         await call("turn-4", None)
 
         async def failure():
-            self.assertEqual(s.billing(self.sid)["calls"][-1]["status"], "pending")
+            self.assertEqual(usage.billing(self.sid)["calls"][-1]["status"], "pending")
             raise RuntimeError("private upstream content")
 
         with self.assertRaises(RuntimeError):
-            await s.tracked(self.sid, "turn-5", "plan", "mock", "model", failure)
-        ledger = s.billing(self.sid)
+            await usage.tracked(self.sid, "turn-5", "plan", "mock", "model", failure)
+        ledger = usage.billing(self.sid)
         self.assertEqual(ledger["calls"][-1]["status"], "failed")
         self.assertEqual(ledger["cloud_calls"], 5)
         self.assertEqual(ledger["unknown_costs"], 2)
@@ -223,4 +232,4 @@ class StorageTests(IsolatedAsyncioTestCase):
         self.assertIsNone(ledger["under_one_rupee"])
         self.assertNotIn("private upstream content", str(ledger))
         self.assertNotIn("unlogged answer", str(ledger))
-        self.assertEqual(s.billing("bob")["cloud_calls"], 0)
+        self.assertEqual(usage.billing("bob")["cloud_calls"], 0)

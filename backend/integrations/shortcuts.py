@@ -37,7 +37,7 @@ def make_handoff(kind: str, payload: dict) -> dict:
             "Preview only. Verify the schedule in Shortcuts or Reminders.",
         )
     if kind == "open_offer":
-        from shopping import normalize_offer_url
+        from backend.integrations.shopping import normalize_offer_url
 
         raw = payload.get("url")
         if not isinstance(raw, str) or len(raw) > 2048:

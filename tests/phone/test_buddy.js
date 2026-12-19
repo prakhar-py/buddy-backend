@@ -1,7 +1,7 @@
 'use strict'
 // Node test only. No real provider requests unless --live is supplied.
 const assert=require('node:assert/strict')
-const {createBuddy}=require('./buddy')
+const {createBuddy}=require('../../phone/buddy')
 async function checks(){
   const live=process.argv.includes('--live')
   const session='qa-'+Date.now()
@@ -17,7 +17,7 @@ async function checks(){
     const data=input.intent==='weather'?{message:'Current estimate for '+input.city,city:input.city}:{message:'Test answer'}
     return Response.json({success:true,data,meta:{provider:input.intent==='weather'?'Open-Meteo':'groq'}})
   }
-  const opts={transport,token:live?process.env.BUDDY_TOKEN:'unit-test',baseURL:'http://127.0.0.1:8000',store,session}
+  const opts={transport,token:live?process.env.BUDDY_TOKEN:'unit-test',baseURL:live && process.env.BUDDY_URL || 'http://127.0.0.1:8000',store,session}
   const b=await createBuddy(opts)
   const turn=b.turn
   assert.match((await turn('My name is Kavya')).reply,/Kavya/)

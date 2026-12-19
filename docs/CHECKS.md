@@ -1,6 +1,14 @@
-# Verification on the development Mac
+# Test results
 
-Run on 19 December 2026. Cloud calls used synthetic test inputs. The prices below use the model rates linked in README.md and the configured example rate of ₹90 per US dollar. They are estimates, not an invoice or a benchmark of device speed.
+## Ubuntu EC2 over HTTPS
+
+On 19 December 2026, 42 Python tests passed on both Ubuntu and macOS. The Expo library ran in Node against EC2. It handled 13 of 15 text turns locally. Live weather and Groq answered the other two. The session ledger estimated ₹0.0148689 at the configured exchange rate.
+
+Separate checks over HTTPS used a synthetic M4A clip and retail label. Whisper returned “Please turn on shopping mode.” Tesseract returned text with zero actions. Groq read ₹1,499. A linked trip and shopping item appeared together. Cloud review found a duplicate, and the API produced an approved Buddy Daily link. No shortcut ran on an iPhone.
+
+## Development Mac
+
+Run on 19 December 2026. Cloud calls used synthetic test inputs. The prices below use the model rates linked in [the API guide](API.md) and the configured example rate of ₹90 per US dollar. They are estimates, not an invoice or a benchmark of device speed.
 
 ## 15-turn client test
 

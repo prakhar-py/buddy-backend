@@ -1,6 +1,6 @@
 'use strict'
 const assert=require('node:assert/strict')
-const {connectBuddy}=require('./index')
+const {connectBuddy}=require('../../phone/index')
 async function run(){
   const events=[],calls=[],shared=[]
   let openCount=0
@@ -42,6 +42,27 @@ async function run(){
   await client.open(await client.confirm(true))
   assert.equal(openCount,2)
   assert.equal(calls.length,5)
-  console.log('PASS: explicit sharing, voice timing callback and single-use handoff')
+  let uploads=0
+  const mic=await connectBuddy({
+    baseURL:'https://unit.invalid',token:'unit-only',session:'voice-1',
+    transport:async(url,options)=>{
+      uploads++
+      assert.equal(url,'https://unit.invalid/api/v1/audio/transcribe')
+      assert.equal(options.body.get('allow_cloud'),'true')
+      assert.equal(options.body.get('session_id'),'voice-1')
+      assert(options.body.has('file'))
+      assert.equal(options.headers['Content-Type'],undefined)
+      return Response.json({success:true,data:{text:'Start shopping mode'}})
+    }
+  })
+  await assert.rejects(mic.transcribe('file:///clip.m4a'))
+  assert.equal(uploads,0)
+  const text=await mic.transcribe('file:///clip.m4a',{allowCloud:true})
+  assert.equal(text,'Start shopping mode')
+  assert.equal(mic.localLog().length,0)
+  mic.setOnline(false)
+  await assert.rejects(mic.transcribe('file:///clip.m4a',{allowCloud:true}))
+  assert.equal(uploads,1)
+  console.log('PASS: voice upload, explicit sharing, voice timing and single-use handoff')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
